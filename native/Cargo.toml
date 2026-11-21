@@ -1,0 +1,23 @@
+[package]
+name = "microbot-launcher"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+base64 = "0.23.1"
+chrono = "0.4.45"
+dirs = "7.0.0"
+eframe = "0.37.0"
+flate2 = "1.1.11"
+open = "5.4.5"
+rand = "0.10.4"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", features = ["blocking", "json", "socks", "form"] }
+rfd = "0.18.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+sha2 = "0.11.1"
+tar = "0.4.46"
+tiny_http = "0.12.0"
+urlencoding = "2.1.3"
+zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
