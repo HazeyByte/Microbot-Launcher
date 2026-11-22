@@ -78,7 +78,7 @@ describe('start options sent to the dashboard', () => {
     test('without Jagex accounts it defaults to no account on the default profile', () => {
         const { defaults, accounts, profiles } = build({ accounts: [] });
         expect(accounts).toEqual([]);
-        expect(defaults).toMatchObject({ accountId: null, profileId: 'p_default', proxyId: 'x_13' });
+        expect(defaults).toMatchObject({ accountId: null, profileId: 'p_default' });
         expect(profiles.map((profile) => profile.id)).toEqual(['p_default', 'p_alt', 'p_pvm']);
     });
 

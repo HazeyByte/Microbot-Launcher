@@ -22,6 +22,10 @@ class FakeIpcMain {
 
 const JAR = Buffer.from('PK\u0003\u0004 session recorder 1.0.0');
 const JAR_SHA = crypto.createHash('sha256').update(JAR).digest('hex');
+const NEXT_JAR = Buffer.from('PK\u0003\u0004 session recorder 1.0.1');
+const NEXT_SHA = crypto.createHash('sha256').update(NEXT_JAR).digest('hex');
+const HALF_HOUR = 30 * 60 * 1000;
+const ready = (recording) => STATUS_PREFIX + JSON.stringify({ state: 'ready', message: 'On.', recording, unrecorded: 0 }) + '\n';
 const httpError = (status) => Object.assign(new Error(`HTTP ${status}`), { response: { status } });
 const flush = async () => {
     for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -48,6 +52,8 @@ describe('session-recorder', () => {
             spawn,
             runelite,
             directory: dir,
+            env: { HOME: '/home/p', DISPLAY: ':0', APPIMAGE: '/home/p/Microbot Launcher.AppImage', APPDIR: '/tmp/.mount_x', LD_LIBRARY_PATH: '/tmp/.mount_x/usr/lib' },
+            platform: 'linux',
             auth: {
                 email: () => 'admin@example.com',
                 request: jest.fn(async (config) => {
@@ -83,10 +89,11 @@ describe('session-recorder', () => {
             javaForTools: jest.fn(async () => '/jdk/bin/java'),
             installedAgentJar: jest.fn(async () => '/home/p/.microbot/loader/agent.jar')
         };
-        spawn = jest.fn((command, args) => {
+        spawn = jest.fn((command, args, options) => {
             const child = new EventEmitter();
             child.command = command;
             child.args = args;
+            child.env = options.env;
             child.stdout = new EventEmitter();
             child.stderr = new EventEmitter();
             child.written = [];
@@ -97,6 +104,7 @@ describe('session-recorder', () => {
     });
 
     afterEach(() => {
+        jest.useRealTimers();
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
@@ -124,11 +132,12 @@ describe('session-recorder', () => {
         const jar = path.join(dir, 'session-recorder-1.0.0.jar');
         expect(children[0].command).toBe('/jdk/bin/java');
         expect(children[0].args).toEqual(['-jar', jar, '--agent', '/home/p/.microbot/loader/agent.jar']);
+        expect(children[0].env).toEqual({ HOME: '/home/p', DISPLAY: ':0' });
         expect(fs.readFileSync(jar)).toEqual(JAR);
 
         say(children[0], 'RuneLite log line\n' + STATUS_PREFIX + '{"state":"ready","message":"On. Press Open RuneLite to start a recorded RuneLite.","recording":0,"unrecorded":1}\n');
 
-        expect(sent.at(-1)).toEqual({ visible: true, on: true, running: true, message: 'On. Press Open RuneLite to start a recorded RuneLite.' });
+        expect(sent.at(-1)).toEqual({ visible: true, on: true, running: true, updating: false, message: 'On. Press Open RuneLite to start a recorded RuneLite.' });
         expect(await ipc.invoke('session-recorder:open')).toEqual({ ok: true, message: 'RuneLite is starting through the Session Recorder.' });
         expect(children[0].written).toEqual(['open\n']);
     });
@@ -185,6 +194,53 @@ describe('session-recorder', () => {
 
         expect(view.message).toBe('The Session Recorder stopped. Turn it off and on to start it again.');
         expect(children).toHaveLength(1);
+    });
+
+    test('a newer version replaces an idle recorder on its own', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+        const ipc = setup();
+        await ipc.invoke('session-recorder:set-on', true);
+        await flush();
+        say(children[0], ready(0));
+
+        info = { version: '1.0.1', sha256: NEXT_SHA, size: NEXT_JAR.length, url: '/api/loader/recorder' };
+        served = NEXT_JAR;
+        jest.advanceTimersByTime(HALF_HOUR);
+        await flush();
+
+        expect(children[0].written).toEqual(['stop\n']);
+        expect(sent.at(-1)).toMatchObject({ running: false, updating: true, message: 'Updating the Session Recorder...' });
+        expect((await ipc.invoke('session-recorder:open')).ok).toBe(false);
+
+        info = httpError(503);
+        say(children[0], STATUS_PREFIX + '{"state":"stopped","message":"The Session Recorder is off.","recording":0,"unrecorded":0}\n');
+        children[0].emit('close', 0);
+        await flush();
+
+        expect(children).toHaveLength(2);
+        expect(children[1].args[1]).toBe(path.join(dir, 'session-recorder-1.0.1.jar'));
+        expect(fs.existsSync(path.join(dir, 'session-recorder-1.0.0.jar'))).toBe(false);
+    });
+
+    test('it never updates while recording or right after Open RuneLite', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+        const ipc = setup();
+        await ipc.invoke('session-recorder:set-on', true);
+        await flush();
+        info = { version: '1.0.1', sha256: NEXT_SHA, size: NEXT_JAR.length, url: '/api/loader/recorder' };
+        served = NEXT_JAR;
+
+        say(children[0], ready(1));
+        jest.advanceTimersByTime(HALF_HOUR);
+        await flush();
+        expect(children[0].written).toEqual([]);
+
+        say(children[0], ready(0));
+        jest.advanceTimersByTime(25 * 60 * 1000);
+        await ipc.invoke('session-recorder:open');
+        jest.advanceTimersByTime(5 * 60 * 1000);
+        await flush();
+        expect(children[0].written).toEqual(['open\n']);
     });
 
     test('parsing refuses odd answers', () => {
