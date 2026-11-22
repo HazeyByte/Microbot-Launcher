@@ -97,7 +97,10 @@ function extractArchive(archive, destination) {
         return Promise.resolve();
     }
     return new Promise((resolve, reject) => {
-        execFile('tar', ['-xzf', archive, '-C', destination], (error) => (error ? reject(error) : resolve()));
+        // archive by bare name: GNU tar (Git Bash) reads "C:\..." as a remote host
+        execFile('tar', ['-xzf', path.basename(archive), '-C', destination], { cwd: path.dirname(archive) }, (error) =>
+            error ? reject(error) : resolve()
+        );
     });
 }
 

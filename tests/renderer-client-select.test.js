@@ -217,7 +217,11 @@ describe('renderer client version select', () => {
 
         expect(formatNightlyBuildTime(new Date(2026, 9, 24, 4, 21).toISOString(), now)).toMatch(/^today at 4:21/);
         expect(formatNightlyBuildTime(new Date(2026, 9, 23, 4, 21).toISOString(), now)).toMatch(/^yesterday at 4:21/);
-        expect(formatNightlyBuildTime(new Date(2026, 9, 20, 4, 21).toISOString(), now)).toMatch(/Oct 20, 4:21/);
+        // the date follows the user's locale ("Oct 20" in the US, "20 Oct" in the UK)
+        const oct20 = new Date(2026, 9, 20, 4, 21);
+        expect(formatNightlyBuildTime(oct20.toISOString(), now)).toMatch(
+            new RegExp(`^${oct20.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, 4:21`)
+        );
         expect(formatNightlyBuildTime(null, now)).toBe('');
     });
 

@@ -608,6 +608,32 @@
             <button id="profiles-close" class="auth-cancel" type="button">Done</button>
         </div>
     </div>
+    <div id="clients-modal" class="auth-modal auth-hidden" role="dialog" aria-modal="true"
+        aria-labelledby="clients-title" aria-describedby="clients-summary">
+        <div class="auth-card clients-card">
+            <header class="profiles-header">
+                <div>
+                    <h1 id="clients-title" class="auth-title">Clients</h1>
+                    <p id="clients-summary" class="profiles-summary"></p>
+                </div>
+                <label class="clients-stats-switch" title="Shows under each thumbnail what the script is doing, how long it has run, XP and level progress, and breaks. The client only gathers them while this is on.">
+                    <input id="clients-stats-toggle" type="checkbox"> Show stats
+                </label>
+                <button id="clients-close" class="auth-cancel clients-close" type="button">Done</button>
+            </header>
+            <p id="clients-empty" class="profiles-empty">
+                No clients are running. Clients started with Play from this launcher appear here.
+            </p>
+            <div id="clients-body" class="clients-body auth-hidden">
+                <div class="clients-side">
+                    <ul id="clients-list" class="clients-list" aria-label="Running clients"></ul>
+                    <div id="clients-details" class="clients-details" aria-live="polite"></div>
+                </div>
+                <div id="clients-grid" class="clients-grid" aria-label="Client previews"></div>
+            </div>
+        </div>
+    </div>
+
     <div id="loader-container">
         <h1>Downloading the Microbot client</h1>
         <div id="loader">
@@ -915,6 +941,7 @@
         <!-- Custom popup menu -->
         <div id="app-menu" class="app-menu hidden" aria-hidden="true">
             <ul class="menu-root">
+                <li class="menu-item" data-action="clients">Clients</li>
                 <li class="menu-item" data-action="themes">Themes</li>
                 <li class="menu-item" data-action="setup-guide">Setup guide</li>
                 <li class="menu-item menu-check" data-action="run-in-background" role="menuitemcheckbox"
@@ -951,6 +978,7 @@
     <script src="libs/theme-picker.js"></script>
     <script src="libs/theme-editor.js"></script>
     <script src="libs/theme-import.js"></script>
+    <script src="client-manager.js"></script>
     <script src="halloween.js"></script>
 
 

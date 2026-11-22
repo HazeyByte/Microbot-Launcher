@@ -83,10 +83,11 @@ module.exports = async function (deps) {
             return { error: NO_LOGIN, problem: { kind: 'jagex-account-needed', title: 'Jagex Account Needed', message: NO_LOGIN } };
         }
         const token = await alertToken(account && account.profile, account);
+        const managed = await managedSession(account);
         return {
             commandArgs: built.commandArgs,
-            secrets: withToken(accountSecrets(account), token),
-            env: clientEnv(token, jagexCredentials(account))
+            secrets: withToken(withToken(accountSecrets(account), token), managed && managed.env.MICROBOT_AGENT_TOKEN),
+            env: { ...clientEnv(token, jagexCredentials(account)), ...(managed ? managed.env : {}) }
         };
     }
 
@@ -144,6 +145,20 @@ module.exports = async function (deps) {
         }
         if (queue.busy()) progressFor(event)(5, 'Waiting for the previous client to finish starting...');
         queue.run(start).catch((error) => log.error(`Launch failed: ${error?.message || error}`));
+    }
+
+    // the Clients view needs a port and token for this client; a failure only means it is not listed there
+    async function managedSession(account) {
+        if (!deps.clientManager) return null;
+        try {
+            return await deps.clientManager.newSession({
+                profile: account && account.profile,
+                name: account && account.displayName
+            });
+        } catch (error) {
+            log.warn(`Could not set up the Clients view for this client: ${error.message}`);
+            return null;
+        }
     }
 
     async function alertToken(profile, account) {
@@ -362,6 +377,7 @@ module.exports = async function (deps) {
                 ...extraArgs,
                 ...(env ? { env } : {})
             });
+            deps.clientManager?.attach(env, jarProcess);
 
             /**
              * We only pipe stdout when debugging, to avoid flooding the

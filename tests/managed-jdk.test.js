@@ -111,7 +111,7 @@ describe('managed JDK install', () => {
         fs.mkdirSync(path.join(home, 'bin'), { recursive: true });
         fs.writeFileSync(path.join(home, 'bin', 'java'), 'java');
         const archive = path.join(root, 'jdk.tar.gz');
-        childProcess.execFileSync('tar', ['-czf', archive, '-C', source, 'jdk-17.0.20.1+1']);
+        childProcess.execFileSync('tar', ['-czf', 'jdk.tar.gz', '-C', 'src', 'jdk-17.0.20.1+1'], { cwd: root });
         const axios = fakeAxios(archive, packageFor(archive, { name: 'OpenJDK17U-jdk_aarch64_mac.tar.gz' }));
 
         const javaCommand = await managedJdk.install({ axios, microbotDir, platform: 'darwin', arch: 'arm64' });

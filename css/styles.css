@@ -4667,3 +4667,308 @@ button.hamburger {
         animation: none;
     }
 }
+
+/* Clients view */
+.clients-card {
+    width: min(1400px, 100%);
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+}
+
+.clients-close {
+    align-self: flex-start;
+    width: auto;
+}
+
+.clients-body {
+    display: grid;
+    grid-template-columns: minmax(240px, 300px) 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.clients-body.auth-hidden {
+    display: none;
+}
+
+.clients-side {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.clients-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.clients-item {
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    cursor: default;
+}
+
+.clients-item.is-selected,
+.clients-item:focus-visible {
+    border-color: var(--gold);
+    outline: none;
+}
+
+.clients-dot {
+    flex: 0 0 4px;
+    align-self: stretch;
+    border-radius: 2px;
+    background: var(--faint);
+}
+
+.state-running .clients-dot { background: var(--green); }
+.state-paused .clients-dot { background: var(--gold); }
+.state-error .clients-dot { background: var(--red); }
+
+.clients-item-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.clients-name {
+    font-weight: 600;
+    color: var(--text-strong);
+}
+
+.clients-line {
+    font-size: 13px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.state-running .clients-line { color: var(--green); }
+.state-paused .clients-line { color: var(--gold-soft); }
+.state-error .clients-line { color: var(--red-text); }
+
+.clients-runtime {
+    font-size: 12px;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+}
+
+.clients-details {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 14px;
+    min-height: 60px;
+}
+
+.clients-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.clients-facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    font-size: 13px;
+}
+
+.clients-facts dt { color: var(--muted); }
+.clients-facts dd { margin: 0; color: var(--text); }
+
+.clients-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.clients-control {
+    min-height: 32px;
+    padding: 6px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text-strong);
+    font: 600 13px var(--body);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+/* script row: Pause/Resume is the main action, Stop is the destructive one */
+.clients-control.is-pause, .clients-control.is-resume { flex: 1; background: var(--gold); border-color: var(--gold); color: var(--bg); }
+.clients-control.is-stop { color: var(--red-text); border-color: color-mix(in srgb, var(--red) 60%, var(--line-strong)); }
+
+/* display row: one segmented choice; the current mode is filled, not just outlined like a hover */
+.clients-display { margin-top: 8px; gap: 0; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.clients-display .clients-control { flex: 1; padding: 6px 4px; border: 0; border-radius: 0; text-align: center; white-space: nowrap; }
+.clients-display .clients-control + .clients-control { border-left: 1px solid var(--line-strong); }
+.clients-control.is-current { background: color-mix(in srgb, var(--tint, var(--gold)) 22%, var(--surface)); color: var(--gold); cursor: default; }
+
+.clients-facts dt, .clients-facts dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.clients-control:not(:disabled):hover { border-color: var(--gold); color: var(--gold); }
+.clients-control.is-pause:hover, .clients-control.is-resume:hover { background: var(--gold-hover); border-color: var(--gold-hover); color: var(--bg); }
+.clients-control.is-stop:hover { background: var(--red); border-color: var(--red); color: var(--text-strong); }
+.clients-control:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.clients-display .clients-control:focus-visible { outline-offset: -2px; }
+
+.clients-tile { cursor: pointer; }
+
+.clients-stats-switch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.clients-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+/* The card lies over the bottom of the thumbnail; its text size (--stat-font) comes from the tile width in client-manager.js. */
+.clients-cell-stats { position: absolute; left: 0; right: 0; bottom: 0; display: flex; }
+.clients-cell-stats:empty { display: none; }
+/* the card's first row names the account, so the plain caption steps aside */
+.clients-tile:has(.clients-cell-stats:not(:empty)) .clients-caption { display: none; }
+.clients-tile .clients-stat-activity .clients-stat-left { -webkit-line-clamp: 1; }
+.clients-tile .clients-stat-activity:not(:last-child) { padding-bottom: 2px; margin-bottom: 1px; }
+
+.clients-stat {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 8px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-left: 3px solid var(--faint);
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    overflow: hidden;
+    font-size: var(--stat-font, 12px); /* set from the tile width in client-manager.js */
+    line-height: 1.3;
+}
+
+.clients-stat.state-running { border-left-color: var(--green); }
+.clients-stat.state-paused { border-left-color: var(--gold); }
+.clients-stat.state-error { border-left-color: var(--red); }
+
+.clients-stat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8em; min-width: 0; color: var(--muted); }
+.clients-stat-left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clients-stat-right { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.clients-stat-title .clients-stat-left { color: var(--text-strong); font-weight: 600; }
+.clients-stat-skill .clients-stat-left, .clients-stat-xp .clients-stat-left, .clients-stat-extra .clients-stat-right { color: var(--text-strong); }
+/* sentences, not label and value: these may run to a second line instead of being cut */
+.clients-stat-activity .clients-stat-left, .clients-stat-note .clients-stat-left, .clients-stat-rest .clients-stat-left {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+}
+.clients-stat-activity:not(:last-child) { padding-bottom: 0.35em; margin-bottom: 0.15em; border-bottom: 1px solid var(--line); }
+.clients-stat-skill { margin-top: 0.3em; }
+.clients-stat-rest { margin-top: auto; padding-top: 0.4em; color: var(--faint); }
+
+.clients-meter { height: 0.4em; min-height: 3px; border-radius: 999px; background: var(--line-strong); overflow: hidden; }
+.clients-meter-fill { height: 100%; border-radius: 999px; background: var(--green); }
+
+/* --tile-min comes from how many clients are running: more clients, smaller tiles, same window */
+.clients-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); /* replaced by layoutGrid() in client-manager.js */
+    gap: 10px;
+}
+
+.clients-tile {
+    position: relative;
+    margin: 0;
+    aspect-ratio: 16 / 10;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #000;
+}
+
+.clients-tile.is-selected { border-color: var(--gold); }
+.clients-tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* says what a click does; the tile's title has the long form */
+.clients-tile::before {
+    content: 'Show game';
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.75);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-size: var(--stat-font, 12px);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.clients-tile:hover::before, .clients-tile:focus-visible::before { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .clients-tile::before { transition: none; } }
+.clients-tile.state-error { border-color: var(--red); }
+
+.clients-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+}
+
+.clients-tile.has-thumb .clients-thumb { display: block; }
+.clients-tile.has-thumb .clients-thumb-empty { display: none; }
+.clients-tile.state-offline .clients-thumb { opacity: 0.35; }
+
+.clients-thumb-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: var(--faint);
+}
+
+.clients-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-strong);
+    background: color-mix(in srgb, var(--bg) 75%, transparent);
+}
+
+@media (max-width: 760px) {
+    .clients-body { grid-template-columns: 1fr; }
+}

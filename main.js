@@ -21,6 +21,7 @@ process.on('uncaughtException', (error) => {
 
 let mainWindow = null;
 let remoteStart = null;
+let clientManager = null; // set in loadLibraries; the quit notice reads it
 
 // Ensure the .microbot directory exists
 if (!fs.existsSync(microbotDir)) {
@@ -108,6 +109,49 @@ async function loadLibraries() {
             } catch (dashboardError) {
                 log.error('Error setting up the dashboard session:', dashboardError);
             }
+        }
+        try {
+            const openClients = () => {
+                background.showWindow();
+                if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('client-manager:open');
+            };
+            const trayItems = (running) => [
+                { label: 'Clients', click: openClients },
+                ...running.map((client) => ({
+                    label: `Show ${client.name}`,
+                    click: () => deps.clientManager.control(client.id, 'show')
+                }))
+            ];
+            // running clients survive a launcher restart; the file holds their tokens, so it is encrypted
+            // Linux can fall back to a plaintext "basic_text" backend: tokens are then not kept at all
+            const realEncryption = safeStorage.isEncryptionAvailable()
+                && safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
+            const createClientManager = require(path.join(__dirname, 'libs', 'client-manager.js'));
+            const clientStore = realEncryption
+                ? createClientManager.fileStore({
+                    file: path.join(microbotDir, 'managed-clients.dat'),
+                    encrypt: (text) => safeStorage.encryptString(text),
+                    decrypt: (buffer) => safeStorage.decryptString(buffer)
+                })
+                : null;
+            deps.clientManager = createClientManager({
+                ipcMain,
+                log,
+                store: clientStore,
+                onOpenRequest: openClients,
+                onClientsChanged: (running) => background.setTrayItems(trayItems(running))
+            });
+            background.setTrayItems(trayItems([]));
+            clientManager = deps.clientManager;
+            // development: MICROBOT_MANAGER_ADOPT=port:token,port:token lists clients that are already running
+            if (process.env.DEBUG && process.env.MICROBOT_MANAGER_ADOPT) {
+                process.env.MICROBOT_MANAGER_ADOPT.split(',').forEach((pair, index) => {
+                    const [port, token] = pair.split(':');
+                    deps.clientManager.adopt({ port, token, name: `Test client ${index + 1}` });
+                });
+            }
+        } catch (managerError) {
+            log.error('Error setting up the Clients view:', managerError);
         }
         try {
             deps.alerts = require(path.join(__dirname, 'libs', 'client-alerts.js'))({
@@ -280,6 +324,8 @@ app.on('web-contents-created', (_event, contents) => {
 
 app.whenReady().then(async () => {
     log.info('App starting...');
+    // Windows shows toasts only for an app with an AppUserModelID; the installer's shortcut uses the appId
+    if (process.platform === 'win32') app.setAppUserModelId('com.microbot.launcher');
     if (!background.claimInstance()) {
         app.quit();
         return;
@@ -298,6 +344,30 @@ app.whenReady().then(async () => {
 
     mainWindow.show();
     if (process.env.DEBUG !== 'true') launcherUpdater.watch(mainWindow);
+});
+
+// hidden clients keep running when the launcher closes; say where they are instead of letting them vanish.
+// The quit waits until Windows has taken the notification (at most 2 s): an app that exits right after show() loses it.
+let hiddenNoticeShown = false;
+app.on('before-quit', (event) => {
+    const hidden = clientManager?.hiddenCount?.() || 0;
+    if (hidden === 0 || hiddenNoticeShown || !Notification.isSupported()) return;
+    hiddenNoticeShown = true;
+    event.preventDefault();
+    const notice = new Notification({
+        title: 'Microbot',
+        body: `${hidden} client${hidden === 1 ? '' : 's'} keep${hidden === 1 ? 's' : ''} running hidden. Find ${hidden === 1 ? 'it' : 'them'} in the system tray, or reopen the launcher.`
+    });
+    let done = false;
+    const finish = () => {
+        if (done) return;
+        done = true;
+        app.quit();
+    };
+    notice.once('show', () => setTimeout(finish, 300));
+    notice.once('failed', finish);
+    setTimeout(finish, 2000);
+    notice.show();
 });
 
 app.on('window-all-closed', function () {

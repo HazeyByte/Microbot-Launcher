@@ -16,6 +16,11 @@ contextBridge.exposeInMainWorld('electron', {
         openFolder: () => ipcRenderer.invoke('themes:open-folder'),
         openGuide: () => ipcRenderer.invoke('themes:open-guide')
     },
+    clientManager: {
+        list: (options) => ipcRenderer.invoke('client-manager:list', options),
+        thumbnail: (id, width) => ipcRenderer.invoke('client-manager:thumbnail', id, width),
+        control: (id, action) => ipcRenderer.invoke('client-manager:control', id, action)
+    },
     minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
     maximizeWindow: () => ipcRenderer.invoke('maximize-window'),
     startAuthFlow: (proxy) => ipcRenderer.invoke('start-auth-flow', proxy),
