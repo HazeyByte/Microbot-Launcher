@@ -116,7 +116,7 @@ async function loadLibraries() {
                 if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('client-manager:open');
             };
             const trayItems = (running) => [
-                { label: 'Clients', click: openClients },
+                { label: 'Sessions', click: openClients },
                 ...running.map((client) => ({
                     label: `Show ${client.name}`,
                     click: () => deps.clientManager.control(client.id, 'show')
