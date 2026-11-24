@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { clientView, formatRuntime, loop, summary } = require('../client-manager.js');
+const { clientView, detailsLayout, formatRuntime, loop, summary } = require('../client-manager.js');
 
 const entry = (status, extra = {}) => ({ id: '1', name: 'Zezima', profile: 'Main', startedAt: 0, online: true, status, ...extra });
 
@@ -77,6 +77,14 @@ describe('Clients view', () => {
         expect(controls({ loggedIn: true, mode: 'HEADLESS', scriptsPaused: true, plugins: [{ name: 'X' }] }).script).toEqual([['resume', 'Resume'], ['stop', 'Stop']]);
         expect(controls({ loggedIn: false, mode: 'MINIMISED' }).script).toEqual([]);
         expect(controls(null, { online: false })).toEqual({ script: [], display: [] });
+    });
+
+    test('the details are rebuilt for another layout, not for new values', () => {
+        const at = (status, nowMs) => detailsLayout(clientView(entry({ loggedIn: true, mode: 'NORMAL', plugins: [{ name: 'X' }], ...status }), nowMs));
+        expect(at({ status: 'Fishing' }, 1000)).toBe(at({ status: 'Banking' }, 9000));
+        expect(at({ scriptsPaused: true }, 1000)).not.toBe(at({}, 1000)); // Pause becomes Resume
+        expect(at({ mode: 'HEADLESS' }, 1000)).not.toBe(at({}, 1000));
+        expect(detailsLayout(undefined)).toBe('null');
     });
 
     test('a client at the login screen falls back to the launcher name and shows no world', () => {

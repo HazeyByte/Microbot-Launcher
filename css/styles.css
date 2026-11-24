@@ -4714,6 +4714,10 @@ button.hamburger {
     border-radius: 8px;
     background: var(--bg);
     cursor: default;
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    text-align: left;
 }
 
 .clients-item.is-selected,
@@ -4901,7 +4905,12 @@ button.hamburger {
 
 .clients-tile {
     position: relative;
+    display: block;
+    width: 100%;
     margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
     aspect-ratio: 16 / 10;
     border: 1px solid var(--line);
     border-radius: 8px;

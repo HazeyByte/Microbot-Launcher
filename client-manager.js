@@ -149,6 +149,11 @@
         ? `${count} client${count === 1 ? '' : 's'} started with Play from this launcher, ${online} answering. Click a preview to show that client's game.`
         : '';
 
+    /** What renderDetails built its rows and buttons from; the values in them are updated in place. */
+    const detailsLayout = (view) => JSON.stringify(view
+        ? [view.id, view.details.map(([label]) => label), view.stats.map(([label]) => label), view.controls]
+        : null);
+
     /** Runs work, then the next round after interval while keepGoing(); a round that throws is reported and the rounds go on. */
     const loop = async (work, interval, store, keepGoing, onError) => {
         try {
@@ -161,7 +166,7 @@
     };
 
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { clientView, formatRuntime, loop, summary };
+        module.exports = { clientView, detailsLayout, formatRuntime, loop, summary };
     }
     if (typeof document === 'undefined') return;
 
@@ -169,6 +174,7 @@
     const api = () => window.electron && window.electron.clientManager;
     const logError = (error) => window.electron?.logError?.(`Clients view: ${error?.message || error}`);
     const tiles = new Map();
+    const items = new Map();
     let views = [];
     let selected = null;
     let listTimer = null;
@@ -181,19 +187,34 @@
         return node;
     };
 
+    const setText = (node, text) => {
+        if (node.textContent !== text) node.textContent = text;
+    };
+
     const select = (id) => {
         selected = id;
         renderDetails();
         document.querySelectorAll('.clients-item, .clients-tile').forEach((node) => {
             node.classList.toggle('is-selected', node.dataset.id === id);
         });
+        items.forEach(({ button }, itemId) => button.setAttribute('aria-current', String(itemId === id)));
     };
 
     const renderDetails = () => {
         const panel = $('clients-details');
         if (!panel) return;
-        panel.replaceChildren();
         const view = views.find((candidate) => candidate.id === selected);
+        // rebuilding under the mouse loses a click, and under the keyboard loses the focus: only rebuild for another layout
+        const layout = detailsLayout(view);
+        if (panel.dataset.layout === layout) {
+            if (!view) return;
+            const values = panel.querySelectorAll('dd');
+            [...view.details, ...view.stats].forEach(([, value], i) => setText(values[i], value));
+            return;
+        }
+        const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.action : null;
+        panel.dataset.layout = layout;
+        panel.replaceChildren();
         if (!view) {
             panel.appendChild(element('p', 'clients-hint', 'Hover or select a client to see what it is doing.'));
             return;
@@ -218,19 +239,21 @@
             view.controls.display.forEach(([action, label, current]) => row.appendChild(controlButton(view.id, action, label, current)));
             panel.appendChild(row);
         }
+        if (focused) (panel.querySelector(`[data-action="${focused}"]:not(:disabled)`) || panel.querySelector('button:not(:disabled)') || $('clients-close')).focus();
     };
 
     const controlButton = (id, action, label, current) => {
         const control = element('button', `clients-control is-${action}${current ? ' is-current' : ''}`, label);
         control.type = 'button';
-        control.disabled = current;
+        control.dataset.action = action;
+        control.disabled = Boolean(current);
         if (current !== undefined) control.setAttribute('aria-pressed', String(current)); // display modes are one choice
         control.addEventListener('click', () => run(id, action));
         return control;
     };
 
     const pair = (className, left, right) => {
-        const row = element('div', `clients-stat-row ${className}`);
+        const row = element('span', `clients-stat-row ${className}`);
         row.title = right ? `${left}: ${right}` : left; // the full text when it is cut short
         row.appendChild(element('span', 'clients-stat-left', left));
         if (right) row.appendChild(element('span', 'clients-stat-right', right));
@@ -240,7 +263,7 @@
     // under a thumbnail: one card, laid out the same for every script, nothing wrapping
     const renderCellStats = (entry, view) => {
         if (!showStats()) return entry.stats.replaceChildren();
-        const block = element('section', `clients-stat state-${view.state}`);
+        const block = element('span', `clients-stat state-${view.state}`);
         const card = view.card;
         if (!card) {
             // nothing to count (login screen, not answering): say so, so every tile has its card
@@ -269,22 +292,37 @@
 
     const renderList = () => {
         const list = $('clients-list');
-        list.replaceChildren();
-        views.forEach((view) => {
-            const item = element('li', `clients-item state-${view.state}`);
-            item.dataset.id = view.id;
-            item.tabIndex = 0;
-            item.classList.toggle('is-selected', view.id === selected);
-            const text = element('div', 'clients-item-text');
-            text.appendChild(element('span', 'clients-name', view.name));
-            text.appendChild(element('span', 'clients-line', view.line));
-            text.appendChild(element('span', 'clients-runtime', view.runtime));
-            item.appendChild(element('span', 'clients-dot'));
-            item.appendChild(text);
-            // a click (or keyboard focus) picks the client; hovering does not change the details
-            item.addEventListener('click', () => select(view.id));
-            item.addEventListener('focus', () => select(view.id));
-            list.appendChild(item);
+        const live = new Set(views.map((view) => view.id));
+        [...items.keys()].filter((id) => !live.has(id)).forEach((id) => {
+            items.get(id).row.remove();
+            items.delete(id);
+        });
+        views.forEach((view, index) => {
+            let item = items.get(view.id);
+            if (!item) {
+                const row = element('li', '');
+                const button = element('button', 'clients-item');
+                button.type = 'button';
+                button.dataset.id = view.id;
+                const text = element('span', 'clients-item-text');
+                const name = element('span', 'clients-name');
+                const line = element('span', 'clients-line');
+                const runtime = element('span', 'clients-runtime');
+                text.append(name, line, runtime);
+                button.append(element('span', 'clients-dot'), text);
+                // a click (or keyboard focus) picks the client; hovering does not change the details
+                button.addEventListener('click', () => select(view.id));
+                button.addEventListener('focus', () => select(view.id));
+                row.appendChild(button);
+                item = { row, button, name, line, runtime };
+                items.set(view.id, item);
+            }
+            item.button.className = `clients-item state-${view.state}${view.id === selected ? ' is-selected' : ''}`;
+            item.button.setAttribute('aria-current', String(view.id === selected));
+            setText(item.name, view.name);
+            setText(item.line, view.line);
+            setText(item.runtime, view.runtime);
+            if (list.children[index] !== item.row) list.insertBefore(item.row, list.children[index] || null);
         });
     };
 
@@ -316,28 +354,22 @@
         views.forEach((view) => {
             let entry = tiles.get(view.id);
             if (!entry) {
-                const tile = element('figure', 'clients-tile');
+                const tile = element('button', 'clients-tile');
+                tile.type = 'button';
                 tile.dataset.id = view.id;
                 const image = element('img', 'clients-thumb');
                 image.alt = '';
-                const placeholder = element('div', 'clients-thumb-empty', 'No preview yet');
-                const caption = element('figcaption', 'clients-caption');
+                const placeholder = element('span', 'clients-thumb-empty', 'No preview yet');
+                const caption = element('span', 'clients-caption');
                 tile.append(image, placeholder, caption);
                 tile.addEventListener('click', () => {
                     select(view.id);
                     run(view.id, 'show');
                 });
-                tile.tabIndex = 0;
-                tile.setAttribute('role', 'button');
                 tile.addEventListener('focus', () => select(view.id));
-                tile.addEventListener('keydown', (event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return;
-                    event.preventDefault();
-                    run(view.id, 'show');
-                });
                 // the stats card lies over the bottom of its own thumbnail
                 const cell = element('div', 'clients-cell');
-                const stats = element('div', 'clients-cell-stats');
+                const stats = element('span', 'clients-cell-stats');
                 tile.append(stats);
                 cell.append(tile);
                 grid.appendChild(cell);
@@ -354,7 +386,7 @@
     };
 
     const refresh = async () => {
-        if (!api()) return;
+        if (!api() || document.hidden) return; // hidden in the tray: the main process does the check-ins
         let entries = [];
         try {
             entries = (await api().list({ stats: showStats() })) || [];
@@ -375,15 +407,19 @@
         $('clients-summary').textContent = summary(views.length, online);
         $('clients-empty').classList.toggle('auth-hidden', views.length > 0);
         $('clients-body').classList.toggle('auth-hidden', views.length === 0);
+        const focused = $('clients-modal').contains(document.activeElement);
         renderList();
         renderGrid();
         renderDetails();
+        // the focused row or button went with its client: keep the keyboard in the view
+        if (focused && !$('clients-modal').contains(document.activeElement)) $('clients-close').focus();
     };
 
     // one client at a time, so eight clients are never all drawing a frame at once
     const refreshThumbnails = async () => {
         for (const view of views) {
             const entry = tiles.get(view.id);
+            if (document.hidden) return; // a preview makes a headless client draw a frame
             if (!entry || view.state === 'offline') continue;
             try {
                 const url = await api().thumbnail(view.id, THUMBNAIL_WIDTH);
@@ -400,17 +436,29 @@
 
     // each open gets a number, so a loop left over from before a close cannot keep going beside the new one
     let session = 0;
+    let opener = null;
 
     const isOpen = () => !$('clients-modal').classList.contains('auth-hidden');
 
+    // not a native modal dialog: that would switch off the launcher's own title bar and cover its error toast
     const onKey = (event) => {
-        if (event.key === 'Escape') close();
+        if (event.key === 'Escape') return close();
+        if (event.key !== 'Tab') return;
+        const inside = [...$('clients-modal').querySelectorAll('button:not(:disabled), input:not(:disabled)')].filter((node) => node.offsetParent);
+        if (!inside.length) return;
+        const at = inside.indexOf(document.activeElement);
+        const next = event.shiftKey ? (at <= 0 ? inside.length - 1 : null) : (at === -1 || at === inside.length - 1 ? 0 : null);
+        if (next === null) return;
+        event.preventDefault();
+        inside[next].focus();
     };
 
     const open = () => {
         if (isOpen()) return;
         $('clients-modal').classList.remove('auth-hidden');
         document.addEventListener('keydown', onKey);
+        opener = document.activeElement;
+        $('clients-close').focus();
         const mine = ++session;
         const keepGoing = () => isOpen() && mine === session;
         loop(refresh, LIST_INTERVAL_MS, (timer) => { listTimer = timer; }, keepGoing, logError)
@@ -422,6 +470,9 @@
         document.removeEventListener('keydown', onKey);
         clearTimeout(listTimer);
         clearTimeout(thumbnailTimer);
+        const back = opener && opener.isConnected && opener.offsetParent ? opener : $('menu-btn');
+        opener = null;
+        back?.focus();
     };
 
     const init = () => {
