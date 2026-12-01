@@ -23,7 +23,7 @@ describe('Tailscale status', () => {
     });
 
     test('serve points the tailnet HTTPS address at the local dashboard only', () => {
-        expect(serveArgs(8765)).toEqual(['serve', '--bg', '--https=443', 'http://127.0.0.1:8765']);
+        expect(serveArgs(8765)).toEqual(['serve', '--bg', '--https=8443', 'http://127.0.0.1:8765']);
         expect(() => serveArgs('8765; rm -rf /')).toThrow();
     });
 
@@ -44,6 +44,6 @@ describe('Tailscale status', () => {
         const ts = createTailscale({ execFile, fs: { existsSync: () => true }, env: {}, platform: 'win32' });
         expect(await ts.serveOff()).toEqual({ ok: true });
         expect(calls[calls.length - 1]).toEqual(SERVE_OFF);
-        expect(SERVE_OFF).toEqual(['serve', '--https=443', 'off']);
+        expect(SERVE_OFF).toEqual(['serve', '--https=8443', 'off']);
     });
 });

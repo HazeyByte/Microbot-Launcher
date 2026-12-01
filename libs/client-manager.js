@@ -52,7 +52,6 @@ const WALK_EVERY_MS = 2000;
 const WALK_PHASES = new Set(['finding_bank', 'walking', 'paused']);
 const WALK_RESULTS = new Set(['arrived', 'unreachable', 'stopped', 'replaced']);
 const ALERT_TYPES = new Set(['died', 'banned', 'script_error', 'script_stopped', 'logged_out']);
-// log out stops the scripts, then waits for the game to log out: a few seconds without a byte
 // raw entries looked at per panel list, per panel's rows and over all rows, so a huge array costs bounded time
 const MAX_PANEL_SCAN = 200;
 const MAX_ROW_SCAN = 200;
@@ -73,8 +72,10 @@ const LOCK_STALE_MS = 10000;
 // Plugin Queue and session controls
 // longer than the client's own close (up to 20 s waiting out combat, 10 s for the logout)
 const QUIT_KILL_MS = 40000;
-const RESTART_WAIT_MS = 30000;
+// past the kill timer, so a slow close still ends in a relaunch instead of "did not close"
+const RESTART_WAIT_MS = QUIT_KILL_MS + 5000;
 const STUCK_MS = 3 * 60 * 1000;
+const QUIET_POLL_MS = 30000;
 const RELAUNCH_WINDOW_MS = 60 * 60 * 1000;
 const MAX_RELAUNCHES = 3;
 const QUEUE_STATES = new Set(['IDLE', 'RUNNING', 'HOLDING', 'FAILED', 'DONE', 'STOPPED']);
@@ -87,7 +88,9 @@ const MAX_LOG_LINE = 500;
 const LOGIN_TIMEOUTS = { timeoutMs: 100000, deadlineMs: 100000 };
 const { sanitizeRecipe, pluginsOf, journalFile } = require('./queue-store.js');
 // journalFile maps a missing profile to "default", the profile such a client runs on
-const LOCK_ATTEMPTS = 40;
+// a live lock is held for milliseconds; the waits add up to under a second, so a lock left by a crashed launcher
+// never freezes this one's window for long (it is taken over once it is LOCK_STALE_MS old)
+const LOCK_ATTEMPTS = 12;
 // the only things the Clients view can ask a client to do
 const CONTROLS = {
     pause: { path: '/client/pause', body: { paused: true } },
@@ -380,15 +383,28 @@ module.exports = function ({
         }
     }
 
+    // the heartbeat, the Sessions view and the web page all ask for the list: callers at the same moment share one round
+    const listing = new Map();
+    function list({ stats = false } = {}) {
+        const key = Boolean(stats);
+        if (!listing.has(key)) listing.set(key, listNow({ stats: key }).finally(() => listing.delete(key)));
+        return listing.get(key);
+    }
+
     /** One entry per running client. A client that does not answer is listed as offline, not dropped: it may still be starting. */
-    async function list({ stats = false } = {}) {
+    async function listNow({ stats = false } = {}) {
         dropUnstarted();
         const running = [...clients.values()].filter((client) => client.attached);
         const settled = await Promise.allSettled(
             running.map(async (client) => {
                 const entry = { id: client.id, name: client.name, profile: client.profile, startedAt: client.startedAt, version: client.version || null, answered: Boolean(client.answered || client.restored), online: false, status: null, stuck: false };
+                // one that has never answered after minutes most likely runs a jar without Sessions support (the official
+                // client): ask it now and then, not on every round
+                const quiet = !client.answered && !client.restored && Boolean(client.startedAt) && now() - client.startedAt > STUCK_MS
+                    && now() - (client.lastAsked || 0) < QUIET_POLL_MS;
+                if (!quiet) client.lastAsked = now();
                 // stats (what the script panels say, XP) cost the client a little work, so only when the view shows them
-                const response = await request(client, stats ? '/client?stats=1' : '/client', undefined, MAX_STATUS_BYTES);
+                const response = quiet ? null : await request(client, stats ? '/client?stats=1' : '/client', undefined, MAX_STATUS_BYTES);
                 if (client.restored) client.misses = response && response.status === 200 ? 0 : client.misses + 1;
                 // a client that never answers was most likely started with a jar that has no Sessions support
                 if (response && response.status === 200) client.answered = true;
@@ -397,7 +413,7 @@ module.exports = function ({
                 entry.stuck = !client.answered && !client.restored && Boolean(client.startedAt) && now() - client.startedAt > STUCK_MS;
                 if (entry.stuck && !client.notedStuck) {
                     client.notedStuck = true;
-                    noteEvent(client, 'Start looks stuck: no answer for 3 minutes', true);
+                    noteEvent(client, 'No answer for 3 minutes: its start may be stuck, or this client has no Sessions support', true);
                 }
                 entry.events = client.events ? client.events.slice() : [];
                 if (response && response.status === 200) {
@@ -520,7 +536,6 @@ module.exports = function ({
         });
     }
 
-    /** Starts one installed script by class name; the client refuses when logged out or another script runs, and says why. */
     /** The places a client offers to walk to: its own list, ids checked; null when it does not answer. */
     async function walkPresets(id) {
         const client = clients.get(String(id));
@@ -621,6 +636,7 @@ module.exports = function ({
         return { ok: false, error: (isObject(reply) && text(reply.error)) || 'The settings were not saved.' };
     }
 
+    /** Starts one installed script by class name; the client refuses when logged out or another script runs, and says why. */
     async function startScript(id, scriptId, config) {
         if (!isScriptId(scriptId)) return { ok: false, error: 'That is not a script.' };
         // settings to apply first, all or nothing; the client checks each against the script's own list
@@ -661,6 +677,7 @@ module.exports = function ({
     };
     const NOT_RUNNING = { ok: false, error: 'That client is not running.' };
     const NO_ANSWER = { ok: false, error: 'That client did not answer.' };
+    const NO_SESSIONS = { ok: false, error: 'That client has never answered the launcher, so it may have no Sessions support. Close its window instead.' };
 
     /** The client's queue as the page shows it, cleaned; null when it does not answer. */
     async function queue(id) {
@@ -763,11 +780,14 @@ module.exports = function ({
         return reply.lines.slice(-MAX_LOG_LINES).filter((line) => typeof line === 'string').map((line) => line.slice(0, MAX_LOG_LINE));
     }
 
-    /** Asks the client to log out and close. Our own process is ended if it is still there 15 s later; a restored one never is. */
+    /** Asks the client to log out and close. Our own process is ended if it is still there QUIT_KILL_MS later; a restored one never is. */
     async function quitClient(client) {
         noteEvent(client, client.restarting ? 'Restart asked from the launcher' : 'Close asked from the launcher');
         const response = await request(client, '/client/quit', {}, MAX_STATUS_BYTES);
-        if (!response) return NO_ANSWER;
+        // the official client has no /client API (nothing listening, or a 404): say so, instead of a bare "did not answer"
+        const knownToAnswer = client.answered || client.restored;
+        if (!response) return knownToAnswer ? NO_ANSWER : NO_SESSIONS;
+        if (response.status === 404 && !knownToAnswer) return NO_SESSIONS;
         if (response.status !== 202 && response.status !== 200) {
             const reply = parse(response);
             const error = (isObject(reply) && text(reply.error)) || 'The client would not close.';
@@ -784,6 +804,7 @@ module.exports = function ({
                 const reply = status && status.status === 200 ? parse(status) : null;
                 if (isObject(reply) && reply.loggedIn === true) {
                     client.closing = false;
+                    client.restarting = false;
                     noteEvent(client, 'Stayed open: it is still logged in and in use', true);
                     log.info(`${client.name || 'A client'} stayed open: the user is using it`);
                     return;
@@ -811,11 +832,16 @@ module.exports = function ({
     function waitForExit(client, timeoutMs) {
         return new Promise((resolve) => {
             if (client.child) {
-                const timer = setTimeout(() => resolve(false), timeoutMs);
-                client.child.once('close', () => {
+                const child = client.child;
+                const closed = () => {
                     clearTimeout(timer);
                     resolve(true);
-                });
+                };
+                const timer = setTimeout(() => {
+                    child.removeListener('close', closed);
+                    resolve(false);
+                }, timeoutMs);
+                child.once('close', closed);
                 return;
             }
             const started = now();
@@ -848,7 +874,10 @@ module.exports = function ({
             client.restarting = false;
             return asked;
         }
-        if (!(await exited)) return { ok: false, error: 'The client did not close, so it was not started again.' };
+        if (!(await exited)) {
+            client.restarting = false;
+            return { ok: false, error: 'The client did not close, so it was not started again.' };
+        }
         const result = await launcher.launchExact(ref, options);
         return result && result.problem ? { ok: false, error: result.problem.message || 'The client did not start.' } : { ok: true };
     }

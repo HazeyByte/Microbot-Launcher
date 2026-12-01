@@ -73,7 +73,7 @@ describe('web dashboard: queue, launch and session controls', () => {
             queueStore: () => store, launcher: () => launcher
         });
         ({ port } = await dashboard.start());
-        key = new URL(dashboard.url()).searchParams.get('key');
+        key = new URLSearchParams(new URL(dashboard.url()).hash.slice(1)).get('key');
     });
 
     afterEach(async () => {

@@ -5,6 +5,7 @@
  */
 const crypto = require('crypto');
 const path = require('path');
+const { TAILNET_PORT } = require('./tailscale.js');
 
 const KEY_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 const ID_FORMAT = /^[A-Za-z0-9_-]{1,64}$/;
@@ -90,7 +91,7 @@ module.exports = function createWebDashboard({
     const localHost = (host) => {
         if (host === `127.0.0.1:${port}` || host === `localhost:${port}`) return true;
         const tailnet = tailnetHost();
-        return Boolean(tailnet) && (host === tailnet || host === `${tailnet}:443`);
+        return Boolean(tailnet) && (host === tailnet || host === `${tailnet}:${TAILNET_PORT}`);
     };
 
     function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
@@ -117,7 +118,7 @@ module.exports = function createWebDashboard({
     const sameOrigin = (req) => {
         const origin = req.headers.origin;
         const tailnet = tailnetHost();
-        return !origin || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}` || (Boolean(tailnet) && origin === `https://${tailnet}`);
+        return !origin || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}` || (Boolean(tailnet) && origin === `https://${tailnet}:${TAILNET_PORT}`);
     };
 
     // the parsed JSON body; undefined when there is none; BAD_BODY when it is too big, too slow, cut off or not JSON
@@ -362,8 +363,9 @@ module.exports = function createWebDashboard({
     const phoneUrl = () => {
         const tailnet = tailnetHost();
         // after "#": a browser never sends that part to any server, so the key stays out of requests and logs
-        return tailnet ? `https://${tailnet}/#key=${key}` : null;
+        return tailnet ? `https://${tailnet}:${TAILNET_PORT}/#key=${key}` : null;
     };
 
-    return { start, stop, url: () => `http://127.0.0.1:${port}/?key=${key}`, phoneUrl, rotateKey, port: () => port };
+    // the PC link carries the key after "#" too, so it stays out of the browser's history of requested pages
+    return { start, stop, url: () => `http://127.0.0.1:${port}/#key=${key}`, phoneUrl, rotateKey, port: () => port };
 };

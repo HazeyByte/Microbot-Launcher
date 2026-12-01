@@ -209,16 +209,11 @@
 
     // ---------- the page ----------
     const D = window.MicrobotDashboard;
-    const { el, button, toast, confirmAction, api, post, Forbidden } = D;
-    const $ = (id) => document.getElementById(id);
+    const { el, button, toast, confirmAction, api, post, Forbidden, $, store } = D;
     const enc = encodeURIComponent;
     const POLL_MS = 2000;
     const UNDO_MS = 8000;
     const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const store = {
-        get(k, fallback) { try { const v = localStorage.getItem(k); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
-        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } }
-    };
 
     const q = {
         view: 'sessions',
@@ -297,13 +292,17 @@
     };
 
     // ---------- live status ----------
+    // Buttons and account switches call this too: only the newest call applies its answer and schedules the next one.
+    let pollSeq = 0;
     const poll = async () => {
         clearTimeout(q.timer);
+        const mine = ++pollSeq;
         if (q.view !== 'queue') return;
         const view = selected();
         if (view) {
             try {
                 const status = await http.queue(view.id);
+                if (mine !== pollSeq) return;
                 // the account was switched while this was on its way: it belongs to the other one
                 if ((selected() || {}).id !== view.id) return poll();
                 // no answer (null) keeps what was last seen: a blip must not turn a running queue into the draft
@@ -319,6 +318,7 @@
                 }
             } catch {
                 /* keep the last status; the Sessions header shows the launcher is not answering */
+                if (mine !== pollSeq) return;
             }
             if (!q.scripts.has(view.id)) {
                 http.scripts(view.id).then((list) => { q.scripts.set(view.id, list || null); drawQueue(); }).catch(() => q.scripts.set(view.id, null));
@@ -726,7 +726,7 @@
         draw();
         if (!key) return;
         const again = [...document.querySelectorAll('[data-key]')].find((n) => n.dataset.key === key && !n.disabled);
-        if (again) again.focus();
+        if (again) again.focus({ preventScroll: true });
     };
     const drawQueue = () => keepFocus(drawQueueNow);
     const drawQueueNow = () => {
@@ -1147,19 +1147,23 @@
         pre.textContent = shown.length ? shown.slice(-60).join('\n') : (logPanel.for ? (logPanel.filter === 'queue' ? 'No queue activity yet.' : 'Nothing to show yet.') : 'Pick a client.');
         if (atEnd) pre.scrollTop = pre.scrollHeight; // follow new lines unless you scrolled up to read
     };
+    let logSeq = 0;
     const pollLog = async () => {
         clearTimeout(logPanel.timer);
+        const mine = ++logSeq;
         if (q.view !== 'queue') return;
         const view = selected();
         if (view && !document.hidden) {
             try {
                 const lines = await http.log(view.id);
+                if (mine !== logSeq) return;
                 if ((selected() || {}).id === view.id) {
                     logPanel.lines = Array.isArray(lines) ? lines : [];
                     logPanel.for = view.id;
                     drawLog();
                 }
             } catch { /* the next try may work; the header shows when the launcher is not answering */ }
+            if (mine !== logSeq) return;
         }
         logPanel.timer = setTimeout(pollLog, document.hidden ? 15000 : LOG_MS);
     };

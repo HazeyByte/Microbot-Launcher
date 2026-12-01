@@ -34,7 +34,7 @@ describe('web dashboard', () => {
         };
         dashboard = createWebDashboard({ clientManager: manager, log, keyFile: path.join(dir, 'web-dashboard.json'), port: 0 });
         ({ port } = await dashboard.start());
-        key = new URL(dashboard.url()).searchParams.get('key');
+        key = new URLSearchParams(new URL(dashboard.url()).hash.slice(1)).get('key');
     });
 
     afterEach(async () => {
@@ -43,7 +43,7 @@ describe('web dashboard', () => {
     });
 
     test('listens on 127.0.0.1 and hands out a keyed URL', () => {
-        expect(dashboard.url()).toBe(`http://127.0.0.1:${port}/?key=${key}`);
+        expect(dashboard.url()).toBe(`http://127.0.0.1:${port}/#key=${key}`);
         expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
     });
 
@@ -51,7 +51,7 @@ describe('web dashboard', () => {
         await dashboard.stop();
         const again = createWebDashboard({ clientManager: manager, log, keyFile: path.join(dir, 'web-dashboard.json'), port: 0 });
         await again.start();
-        expect(new URL(again.url()).searchParams.get('key')).toBe(key);
+        expect(new URLSearchParams(new URL(again.url()).hash.slice(1)).get("key")).toBe(key);
         dashboard = again;
     });
 
@@ -122,7 +122,7 @@ describe('web dashboard', () => {
         fs.writeFileSync(file, JSON.stringify({ key: [key] }));
         dashboard = createWebDashboard({ clientManager: manager, log, keyFile: file, port: 0 });
         await dashboard.start();
-        const fresh = new URL(dashboard.url()).searchParams.get('key');
+        const fresh = new URLSearchParams(new URL(dashboard.url()).hash.slice(1)).get('key');
         expect(fresh).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(fresh).not.toBe(key);
     });
@@ -182,7 +182,7 @@ describe('web dashboard: starting a script', () => {
         };
         dashboard = createWebDashboard({ clientManager: manager, log, keyFile: path.join(dir, 'k.json'), port: 0 });
         ({ port } = await dashboard.start());
-        key = new URL(dashboard.url()).searchParams.get('key');
+        key = new URLSearchParams(new URL(dashboard.url()).hash.slice(1)).get('key');
     });
 
     afterEach(async () => {
@@ -239,7 +239,7 @@ describe('web dashboard: script settings', () => {
         };
         dashboard = createWebDashboard({ clientManager: manager, log, keyFile: path.join(dir, 'k.json'), port: 0 });
         ({ port } = await dashboard.start());
-        key = new URL(dashboard.url()).searchParams.get('key');
+        key = new URLSearchParams(new URL(dashboard.url()).hash.slice(1)).get('key');
     });
 
     afterEach(async () => {
@@ -288,7 +288,7 @@ describe('web dashboard over Tailscale', () => {
         const manager = { list: jest.fn(async () => []), thumbnail: jest.fn(), control: jest.fn(async () => ({ ok: true })) };
         dashboard = createWebDashboard({ clientManager: manager, log, keyFile: path.join(dir, 'k.json'), port: 0, tailnetHost: () => tailnet });
         ({ port } = await dashboard.start());
-        key = new URL(dashboard.url()).searchParams.get('key');
+        key = new URLSearchParams(new URL(dashboard.url()).hash.slice(1)).get('key');
     });
 
     afterEach(async () => {
@@ -298,14 +298,14 @@ describe('web dashboard over Tailscale', () => {
 
     test("this PC's own tailnet name is let in, with or without the HTTPS port; nothing else is", async () => {
         expect((await call(port, { path: '/', headers: { Host: tailnet } })).status).toBe(200);
-        expect((await call(port, { path: '/', headers: { Host: `${tailnet}:443` } })).status).toBe(200);
+        expect((await call(port, { path: '/', headers: { Host: `${tailnet}:8443` } })).status).toBe(200);
         expect((await call(port, { path: '/', headers: { Host: 'other-pc.tail1234.ts.net' } })).status).toBe(403);
         tailnet = null;
         expect((await call(port, { path: '/', headers: { Host: 'gaming-pc.tail1234.ts.net' } })).status).toBe(403);
     });
 
     test('a phone on the tailnet can use the controls from its https page, still only with the key', async () => {
-        const headers = { Host: tailnet, Origin: `https://${tailnet}` };
+        const headers = { Host: tailnet, Origin: `https://${tailnet}:8443` };
         expect((await call(port, { method: 'POST', path: '/api/clients/c1/stop', headers })).status).toBe(403);
         expect((await call(port, { method: 'POST', path: '/api/clients/c1/stop', headers: { ...headers, 'X-Dashboard-Key': key } })).status).toBe(200);
         expect((await call(port, { method: 'POST', path: '/api/clients/c1/stop', headers: { ...headers, 'X-Dashboard-Key': key, Origin: 'https://evil.example' } })).status).toBe(403);
@@ -313,7 +313,7 @@ describe('web dashboard over Tailscale', () => {
 
     test('a new key retires every link handed out before', async () => {
         dashboard.rotateKey();
-        const fresh = new URL(dashboard.url()).searchParams.get('key');
+        const fresh = new URLSearchParams(new URL(dashboard.url()).hash.slice(1)).get('key');
         expect(fresh).not.toBe(key);
         expect((await call(port, { path: '/api/clients', headers: { 'X-Dashboard-Key': key } })).status).toBe(403);
         expect((await call(port, { path: '/api/clients', headers: { 'X-Dashboard-Key': fresh } })).status).toBe(200);
@@ -324,7 +324,7 @@ describe('web dashboard over Tailscale', () => {
         const local = await call(port, { path: '/api/phone', headers: { 'X-Dashboard-Key': key } });
         expect(local.status).toBe(200);
         const body = JSON.parse(local.body);
-        expect(body.url).toBe(`https://${tailnet}/#key=${key}`);
+        expect(body.url).toBe(`https://${tailnet}:8443/#key=${key}`);
         expect(body.qr).toMatch(/^data:image\/png;base64,/);
         expect((await call(port, { path: '/api/phone' })).status).toBe(403);
         expect((await call(port, { path: '/api/phone', headers: { Host: tailnet, 'X-Dashboard-Key': key } })).status).toBe(403);
@@ -333,7 +333,7 @@ describe('web dashboard over Tailscale', () => {
     });
 
     test('the phone link uses the tailnet name over HTTPS', () => {
-        expect(dashboard.phoneUrl()).toBe(`https://${tailnet}/#key=${key}`);
+        expect(dashboard.phoneUrl()).toBe(`https://${tailnet}:8443/#key=${key}`);
         tailnet = null;
         expect(dashboard.phoneUrl()).toBeNull();
     });

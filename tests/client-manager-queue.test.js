@@ -19,7 +19,8 @@ function fakeClient(token, state) {
         req.on('data', (c) => { body += c; });
         req.on('end', () => {
             seen.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : undefined });
-            if (req.headers['x-agent-token'] !== token) { res.writeHead(404); return res.end(); }
+            // the official client: no /client API at all
+            if (req.headers['x-agent-token'] !== token || state.noApi) { res.writeHead(404); return res.end(); }
             const send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
             if (req.url.startsWith('/client?') || req.url === '/client') return send(200, { mode: 'NORMAL', loggedIn: state.loggedIn !== false, queue: state.queue });
             if (req.url === '/client/scripts') return send(200, { scripts: [{ id: ANVIL, name: 'Anvil Smither', running: false }] });
@@ -380,6 +381,32 @@ describe('client manager: queue, close, restart, crash relaunch', () => {
         await setup.manager.restart(setup.id);
         expect((await events()).map((e) => e.text)).toContain('Restart refused: Scripts are paused - resume, or close it yourself');
         expect(launcher.launchExact).not.toHaveBeenCalled();
+    });
+
+    test('a client with no /client API is asked every 30 s once it is past 3 minutes, and Close says why it cannot', async () => {
+        let t = 1_000_000;
+        const setup = track(await started({ state: { noApi: true }, clock: () => t }));
+        const asked = () => setup.fake.seen.filter((r) => r.url === '/client').length;
+        t += 4 * 60 * 1000;
+        await setup.manager.list();
+        const first = asked();
+        t += 3000;
+        await setup.manager.list();
+        expect(asked()).toBe(first);
+        t += 30000;
+        await setup.manager.list();
+        expect(asked()).toBe(first + 1);
+        const [entry] = await setup.manager.list();
+        expect(entry.stuck).toBe(true);
+        expect(entry.events.map((e) => e.text)).toContain('No answer for 3 minutes: its start may be stuck, or this client has no Sessions support');
+        expect((await setup.manager.quit(setup.id)).error).toMatch(/no Sessions support/);
+    });
+
+    test('list calls at the same moment share one round of requests', async () => {
+        const setup = track(await started({ state: {} }));
+        const before = setup.fake.seen.length;
+        await Promise.all([setup.manager.list(), setup.manager.list(), setup.manager.list()]);
+        expect(setup.fake.seen.length - before).toBe(1);
     });
 
     test('the queue status carries waitingForUser, and only as a boolean', async () => {

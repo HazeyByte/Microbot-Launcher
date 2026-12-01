@@ -189,7 +189,8 @@ async function loadLibraries() {
                     try { fs.writeFileSync(phoneFile, JSON.stringify({ on })); } catch (error) { log.warn(`Phone access setting not saved: ${error.message}`); }
                 };
                 ready.then(async () => {
-                    if (!phoneOn()) return;
+                    // a crash skips will-quit, so sharing left on by a crashed run is switched off here
+                    if (!phoneOn()) return tailscale.serveOff();
                     const status = await tailscale.status();
                     if (status.state === 'running' && status.https) await tailscale.serve(webDashboard.port());
                 }).catch(() => {});
@@ -216,7 +217,7 @@ async function loadLibraries() {
                     if (!link) return { state: 'serve-failed', error: 'Tailscale disconnected while setting up. Try again.' };
                     setPhoneOn(true);
                     clipboard.writeText(link);
-                    await shell.openExternal(`${webDashboard.url()}#phone`);
+                    await shell.openExternal(`${webDashboard.url()}&phone`);
                     return { state: 'done', host: status.host };
                 });
             } catch (dashboardError) {

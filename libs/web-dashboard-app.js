@@ -165,8 +165,9 @@
 
     // the key arrives once in the link from the launcher (or the phone's QR code); this browser remembers it, so a
     // bookmark or home-screen icon opens the page again, and it is taken out of the address bar
-    const showPhone = location.hash === '#phone';
-    const fromUrl = new URLSearchParams(location.hash.slice(1)).get('key') || new URLSearchParams(location.search).get('key');
+    const fromHash = new URLSearchParams(location.hash.slice(1));
+    const showPhone = fromHash.has('phone');
+    const fromUrl = fromHash.get('key') || new URLSearchParams(location.search).get('key');
     if (fromUrl) {
         try { localStorage.setItem('microbot-sessions-key', fromUrl); } catch { /* memory only */ }
     }
@@ -336,7 +337,8 @@
                 const result = await client.control(id, action);
                 if (!result || !result.ok) failed++;
                 else if (result.stillRunning > 0) left += result.stillRunning;
-            } catch {
+            } catch (error) {
+                if (error instanceof Forbidden) return toast(error.message, 'is-bad');
                 failed++;
             }
         }
@@ -356,10 +358,14 @@
 
     // ---------- the list ----------
     let listTimer = null;
+    let listSeq = 0;
+    // Buttons and tab switches call this too: only the newest call draws and schedules the next one.
     const refresh = async () => {
         clearTimeout(listTimer);
+        const mine = ++listSeq;
         try {
             const entries = await client.list(state.stats);
+            if (mine !== listSeq) return;
             state.lastOk = Date.now();
             state.failing = false;
             state.raw = new Map(entries.map((entry) => [entry.id, entry]));
@@ -373,6 +379,7 @@
             state.primed = true;
             render();
         } catch (error) {
+            if (mine !== listSeq) return;
             state.failing = true;
             if (error instanceof Forbidden) showProblem('This page has lost its key. Open the web dashboard again from the launcher menu (☰ → Open web dashboard).');
             renderLive();
@@ -452,7 +459,10 @@
     const renderHeader = () => {
         const summary = fleetSummary(state.views, flagged);
         const chips = $('chips');
-        chips.replaceChildren(...CHIPS.filter(([filter, , count]) => filter === 'all' || filter === state.filter || summary[count] > 0).map(([filter, label, count]) => {
+        const shown = CHIPS.filter(([filter, , count]) => filter === 'all' || filter === state.filter || summary[count] > 0);
+        const chipLayout = JSON.stringify([state.filter, shown.map(([filter, , count]) => [filter, summary[count]])]);
+        // rebuilt only when something changed, so a focused chip keeps its focus between ticks
+        if (chips.dataset.layout !== chipLayout) chips.replaceChildren(...shown.map(([filter, label, count]) => {
             const chip = el('button', `chip is-${filter}${state.filter === filter ? ' is-on' : ''}`);
             chip.type = 'button';
             chip.setAttribute('aria-pressed', String(state.filter === filter));
@@ -463,6 +473,7 @@
             });
             return chip;
         }));
+        chips.dataset.layout = chipLayout;
         renderMetrics(summary);
         document.title = summary.attention ? `(${summary.attention}) Sessions · Microbot` : 'Sessions · Microbot';
         const bulkBar = $('bulk');
@@ -644,9 +655,9 @@
         card.more.disabled = view.state === 'offline' && !view.controls.start;
     };
 
-    // previews: one client at a time, only while the page is on screen
+    // previews: one client at a time, only while the cards are on screen (not another tab, not under the live viewer)
     const cardThumbs = async () => {
-        if (!document.hidden) {
+        if (!document.hidden && (document.body.dataset.view || 'sessions') === 'sessions' && !$('viewer').open) {
             const online = state.views.filter((view) => view.state !== 'offline' && state.cards.has(view.id));
             if (online.length) {
                 const view = online[cardThumbs.next++ % online.length];
@@ -655,7 +666,7 @@
                     if (url && url.startsWith('data:image/png;base64,')) state.thumbs.set(view.id, url);
                     else state.thumbs.delete(view.id);
                     const card = state.cards.get(view.id);
-                    if (card) updateCard(card, view);
+                    if (card) updateCard(card, viewOf(view.id) || view);
                 } catch { /* the list reports problems */ }
             }
         }
@@ -666,21 +677,25 @@
     // ---------- live viewer ----------
     let viewerId = null;
     let viewerTimer = null;
+    let viewerSeq = 0;
     const openViewer = (id) => {
         const view = viewOf(id);
         if (!view) return;
         markSeen(view);
         viewerId = id;
+        clearTimeout(viewerTimer);
+        const mine = ++viewerSeq; // closing and reopening the same client must not leave the old loop running
+        const current = () => viewerId === id && mine === viewerSeq;
         renderViewerTitle();
         $('viewer-img').removeAttribute('src');
         $('viewer-wait').hidden = false;
         $('viewer').showModal();
         const tick = async () => {
-            if (viewerId !== id) return;
+            if (!current()) return;
             try {
                 const width = Math.min(1280, Math.round(window.innerWidth * (window.devicePixelRatio || 1)));
                 const url = await client.thumbnail(id, width);
-                if (viewerId !== id) return;
+                if (!current()) return;
                 if (url) {
                     $('viewer-img').src = url;
                     $('viewer-wait').hidden = true;
@@ -689,7 +704,7 @@
                     $('viewer-wait').hidden = false;
                 }
             } catch { /* next tick */ }
-            if (viewerId === id) viewerTimer = setTimeout(tick, VIEWER_MS);
+            if (current()) viewerTimer = setTimeout(tick, VIEWER_MS);
         };
         tick();
         render();
@@ -1422,7 +1437,7 @@
     };
     // what the Queue tab (queue.js, loaded after this file) borrows
     window.MicrobotDashboard = {
-        el, button, icon, toast, toastBox, confirmAction, api, post, Forbidden, closeLightly,
+        el, button, icon, toast, toastBox, confirmAction, $, store, api, post, Forbidden, closeLightly,
         // the raw response, for routes whose 4xx carries a sentence worth showing
         raw: (path, options = {}) => fetch(path, { ...options, headers: { ...(options.headers || {}), 'X-Dashboard-Key': key } }),
         views: () => state.views,

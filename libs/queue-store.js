@@ -182,12 +182,17 @@ function resumeEnv(extraEnv) {
 }
 
 function createQueueStore({ fs, path, crypto, file, historyFile, now = Date.now, log = null }) {
-    const read = (target) => {
+    // strict: a file that is there but can't be read (locked by antivirus or OneDrive, half written) throws, so a
+    // save never writes over it with an empty list
+    const read = (target, strict = false) => {
         try {
             const value = JSON.parse(fs.readFileSync(target, 'utf8'));
-            return Array.isArray(value) ? value : [];
+            if (Array.isArray(value)) return value;
+            throw new Error('not a list');
         } catch (error) {
-            if (error.code !== 'ENOENT' && log) log.warn(`Could not read ${path.basename(target)}: ${error.message}`);
+            if (error.code === 'ENOENT') return [];
+            if (strict) throw error;
+            if (log) log.warn(`Could not read ${path.basename(target)}: ${error.message}`);
             return [];
         }
     };
@@ -208,16 +213,24 @@ function createQueueStore({ fs, path, crypto, file, historyFile, now = Date.now,
     function saveRecipe(raw) {
         const cleaned = sanitizeRecipe(raw);
         if (cleaned.error) return { ok: false, error: cleaned.error };
-        const recipe = { ...cleaned.recipe, id: cleaned.recipe.id || crypto.randomUUID(), savedAt: now() };
-        const others = listRecipes().filter((r) => r.id !== recipe.id);
+        const recipe = { ...cleaned.recipe, id: cleaned.recipe.id || crypto.randomUUID() };
+        let stored;
+        try {
+            stored = read(file, true);
+        } catch (error) {
+            if (log) log.warn(`Recipe not saved, ${path.basename(file)} could not be read: ${error.message}`);
+            return { ok: false, error: 'Saved recipes could not be read just now, so nothing was changed. Try again in a moment.' };
+        }
+        // entries today's rules reject stay in the file untouched; only the list handed out filters them
+        const others = stored.filter((r) => !(r && r.id === recipe.id));
         if (others.length >= MAX_RECIPES) return { ok: false, error: `At most ${MAX_RECIPES} saved recipes.` };
         write(file, [...others, recipe]);
         return { ok: true, recipe };
     }
 
     function deleteRecipe(id) {
-        const all = listRecipes();
-        const kept = all.filter((r) => r.id !== id);
+        const all = read(file, true);
+        const kept = all.filter((r) => !(r && r.id === id));
         if (kept.length === all.length) return false;
         write(file, kept);
         return true;
@@ -226,7 +239,13 @@ function createQueueStore({ fs, path, crypto, file, historyFile, now = Date.now,
     const listHistory = () => read(historyFile);
 
     function addHistory(entry) {
-        const existing = listHistory();
+        let existing;
+        try {
+            existing = read(historyFile, true);
+        } catch (error) {
+            if (log) log.warn(`History entry not saved, ${path.basename(historyFile)} could not be read: ${error.message}`);
+            return;
+        }
         // one entry per run, even across launcher restarts
         if (typeof entry.runId === 'string' && existing.some((saved) => saved.runId === entry.runId)) return;
         const clean = {

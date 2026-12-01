@@ -50,6 +50,29 @@ describe('queue store', () => {
         expect(store.listRecipes()).toEqual([]);
     });
 
+    test('a recipes or history file that cannot be read is never written over', () => {
+        const { store, dir } = tmpStore();
+        const recipes = path.join(dir, 'queue-recipes.json');
+        const history = path.join(dir, 'queue-history.json');
+        // a half-written or locked file reads as an error, not as "no recipes yet"
+        fs.writeFileSync(recipes, '[{"id":"a", "name":');
+        fs.writeFileSync(history, '{oops');
+        expect(store.saveRecipe(recipe())).toEqual({ ok: false, error: expect.stringMatching(/could not be read/) });
+        expect(() => store.deleteRecipe('a')).toThrow();
+        store.addHistory({ runId: 'r1', result: 'DONE' });
+        expect(fs.readFileSync(recipes, 'utf8')).toBe('[{"id":"a", "name":');
+        expect(fs.readFileSync(history, 'utf8')).toBe('{oops');
+    });
+
+    test('a stored entry that today\'s rules reject stays in the file when another is saved', () => {
+        const { store, dir } = tmpStore();
+        const recipes = path.join(dir, 'queue-recipes.json');
+        fs.writeFileSync(recipes, JSON.stringify([{ id: 'old', name: 'Old', steps: [{ kind: 'FUTURE_KIND' }] }]));
+        expect(store.listRecipes()).toEqual([]);
+        expect(store.saveRecipe(recipe()).ok).toBe(true);
+        expect(JSON.parse(fs.readFileSync(recipes, 'utf8')).map((r) => r.id)).toContain('old');
+    });
+
     test('a bad recipe is not saved', () => {
         const { store } = tmpStore();
         const result = store.saveRecipe({ name: 'x', steps: [] });

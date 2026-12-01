@@ -23,12 +23,14 @@ function parseStatus(text) {
     return { state: 'running', host, https };
 }
 
-const SERVE_OFF = ['serve', '--https=443', 'off'];
+// a port of its own: 443 is where people share their other things, and serving or switching it off would replace those
+const TAILNET_PORT = 8443;
+const SERVE_OFF = ['serve', `--https=${TAILNET_PORT}`, 'off'];
 
 /** The serve command: the tailnet's HTTPS address in front of the dashboard on this PC, nothing else. */
 function serveArgs(port) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Not a port');
-    return ['serve', '--bg', '--https=443', `http://127.0.0.1:${port}`];
+    return ['serve', '--bg', `--https=${TAILNET_PORT}`, `http://127.0.0.1:${port}`];
 }
 
 function createTailscale({ log, execFile = require('child_process').execFile, fs = require('fs'), env = process.env, platform = process.platform } = {}) {
@@ -113,3 +115,4 @@ module.exports = createTailscale;
 module.exports.parseStatus = parseStatus;
 module.exports.serveArgs = serveArgs;
 module.exports.SERVE_OFF = SERVE_OFF;
+module.exports.TAILNET_PORT = TAILNET_PORT;
