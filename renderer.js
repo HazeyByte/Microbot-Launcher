@@ -10,6 +10,7 @@ const DEFAULT_CLIENT_RAM = '1g';
 const CLIENT_CHANNEL = 'client_channel';
 let clientChannel = 'stable';
 let channelSwitching = false;
+let playLaunchInFlight = false;
 let nightlyNotice = null;
 let launcherInitialized = false;
 let authUiReady = false;
@@ -544,6 +545,7 @@ async function openClient() {
         (x) => x.accountId === selectedValue
     );
     if (selectedAccount) {
+        if (!(await confirmBorrowedProxy(selectedAccount, proxy.proxyIp))) return;
         try {
             await recordClientUse(version);
             const launchResult = await window.electron.openClient(
@@ -776,16 +778,36 @@ async function playButtonClickHandler() {
         await runJagexLogin(playBtn);
         return;
     }
-    await checkForOutdatedLaunch();
-
-    if (
-        playBtn?.innerText.toLowerCase() ===
-        'Play With Jagex Account'.toLowerCase()
-    ) {
-        await openClient();
-    } else if (playBtn) {
-        await runJagexLogin(playBtn);
+    if (playLaunchInFlight) return;
+    const playLabel = 'Play With Jagex Account';
+    if (playBtn?.innerText.toLowerCase() !== playLabel.toLowerCase()) {
+        await checkForOutdatedLaunch();
+        if (playBtn) await runJagexLogin(playBtn);
+        return;
     }
+
+    // the launch request returns once the client is queued; until then a second click would start it twice
+    playLaunchInFlight = true;
+    const startingLabel = `Starting ${selectedAccountName() || 'client'}…`;
+    playBtn.textContent = startingLabel;
+    playBtn.disabled = true;
+    playBtn.setAttribute('aria-busy', 'true');
+    try {
+        await checkForOutdatedLaunch();
+        await openClient();
+    } finally {
+        playLaunchInFlight = false;
+        playBtn.removeAttribute('aria-busy');
+        playBtn.disabled = channelSwitching;
+        // the account poller may have relabelled the button meanwhile; keep its label
+        if (playBtn.textContent === startingLabel) playBtn.textContent = playLabel;
+    }
+}
+
+function selectedAccountName() {
+    const selected = document.getElementById('character')?.value;
+    const account = accounts?.find((x) => x.accountId === selected);
+    return account?.displayName?.trim() || '';
 }
 
 /**
@@ -990,6 +1012,7 @@ async function initializeLauncher() {
                 document.getElementById('profile').value = 'default';
             }
             refreshAccountDashboardSwitch();
+            await syncHwidSpoofSwitch();
             if (!restoringSelectedAccount) {
                 await persistSelectedAccount(selectedAccount);
             }
@@ -1101,6 +1124,25 @@ function populateAccountSelector(characters = [], selectedAccount = null) {
     if (selectedAccount) {
         updateCharacterSelection(selectedAccount, { suppressRender: true });
     }
+}
+
+// the profile an account plays with, shown under its name when it isn't the default
+function accountProfileHint(account) {
+    const profile = typeof account?.profile === 'string' ? account.profile.trim() : '';
+    const name = typeof account?.displayName === 'string' ? account.displayName.trim().toLowerCase() : '';
+    // "Default", or a profile named after the account, says nothing the name doesn't
+    return ['default', name].includes(profile.toLowerCase()) ? '' : profile;
+}
+
+function accountOptionName(label, profileHint) {
+    return profileHint ? `Select ${label}, profile ${profileHint}` : `Select ${label}`;
+}
+
+function accountMatchesFilter(account, filter) {
+    const needle = filter.trim().toLowerCase();
+    if (!needle) return true;
+    const name = (account?.displayName?.trim() || 'Not set').toLowerCase();
+    return name.includes(needle) || accountProfileHint(account).toLowerCase().includes(needle);
 }
 
 function renderAccountsList() {
@@ -1234,11 +1276,21 @@ function renderAccountsList() {
 
         const label = getAccountLabel(account);
 
+        const profileHint = accountProfileHint(account);
+
         const nameButton = document.createElement('button');
         nameButton.type = 'button';
         nameButton.className = 'account-option-name';
         nameButton.textContent = label;
-        nameButton.title = `Select ${label}`;
+        nameButton.title = accountOptionName(label, profileHint);
+        if (profileHint) {
+            // the name and profile are two lines on screen but one run of text to a screen reader
+            nameButton.setAttribute('aria-label', accountOptionName(label, profileHint));
+            const meta = document.createElement('span');
+            meta.className = 'account-option-meta';
+            meta.textContent = profileHint;
+            nameButton.append(meta);
+        }
         nameButton.addEventListener('click', () => {
             setSelectedAccount(account.accountId);
         });
@@ -1267,11 +1319,7 @@ function renderAccountsList() {
         let visibleCount = 0;
 
         accounts.forEach((account) => {
-            const displayName = getAccountLabel(account).toLowerCase();
-            if (
-                normalizedFilter &&
-                !displayName.includes(normalizedFilter)
-            ) {
+            if (!accountMatchesFilter(account, normalizedFilter)) {
                 return;
             }
 
@@ -1769,8 +1817,9 @@ async function downloadClientIfNotExist(version) {
         document.getElementById('loader-container').style.display = 'block';
 
         /** @type {{success: boolean, error?: string, path?: string}} */
-        const result = await window.electron.downloadClient(version);
+        const result = await window.electron.downloadClient(version).catch((err) => ({ error: err?.message || String(err) }));
         if (result?.error) {
+            document.getElementById('loader-container').style.display = 'none';
             window.electron.errorAlert(result.error);
             return { exists: false };
         }
@@ -2257,6 +2306,8 @@ async function restoreSelectedAccountIfAny() {
         restoringSelectedAccount = true;
         updateCharacterSelection(saved, { suppressRender: true });
         restoringSelectedAccount = false;
+        // the picker was drawn before the saved account came back; without this it names another account than Play uses
+        renderAccountsList();
         await updateProfileBasedOnCharacter();
     } catch (err) {
         window.electron.logError(`Failed to restore selected account: ${err?.message || err}`);
@@ -2389,6 +2440,51 @@ function setupHamburgerMenu() {
     menu.querySelector('[data-action="setup-guide"]')?.addEventListener('click', () => {
         hideMenu();
         window.openSetupGuide?.();
+    });
+
+    menu.querySelector('[data-action="phone-access"]')?.addEventListener('click', async () => {
+        hideMenu();
+        const say = (text, logs = false) => window.showErrorToast?.(text, { logs });
+        try {
+            const check = await window.electron.clientManager.phoneAccess('check');
+            if (check.state === 'missing') return say('Install Tailscale on this PC and on your phone, sign in to the same account on both, then try again.');
+            if (check.state !== 'running' && check.state !== 'ready' && check.state !== 'no-https') return say('Tailscale is installed but not connected. Open Tailscale on this PC and sign in, then try again.');
+            if (check.state === 'no-https') return say('Turn on HTTPS certificates for your tailnet (Tailscale admin console, DNS page), then try again.');
+            if (check.on) {
+                const stop = await window.electron.showConfirmationDialog(
+                    'Phone access is on',
+                    `Your phone can open Sessions at https://${check.host} with its link. Stopping also replaces the key, so every link handed out so far stops working (open the dashboard again from this menu on this PC).`,
+                    'Phone access', 'Show the QR code again', 'Stop phone access', { defaultId: 0, cancelId: 0, confirmIndex: 1 }
+                );
+                if (stop === true) {
+                    await window.electron.clientManager.phoneAccess('stop');
+                    return say('Phone access is off and old links no longer work.');
+                }
+            } else {
+                const go = await window.electron.showConfirmationDialog(
+                    'Open Sessions on your phone?',
+                    `Tailscale will share the web dashboard at https://${check.host} while the launcher runs. Your devices on Tailscale can reach it, and so can anyone you have shared this PC with in Tailscale. Every one of them still needs the link with its key. The link is copied when this finishes: send it to your phone privately.`,
+                    'Phone access', 'Cancel', 'Share with my phone', { defaultId: 0, cancelId: 0, confirmIndex: 1 }
+                );
+                if (go !== true) return;
+            }
+            const result = await window.electron.clientManager.phoneAccess('setup');
+            if (result.state === 'done') return say('A QR code is open in your browser: scan it with your phone (Tailscale on). The link is copied too.');
+            say(result.error || "Couldn't share the dashboard with your phone. Open the logs for details.", true);
+        } catch (error) {
+            window.electron.logError(`Phone access: ${error?.message || error}`);
+            say("Couldn't set up phone access. Open the logs for details.", true);
+        }
+    });
+
+    menu.querySelector('[data-action="web-dashboard"]')?.addEventListener('click', async () => {
+        hideMenu();
+        try {
+            await window.electron.clientManager.openWebDashboard();
+        } catch (error) {
+            window.electron.logError(`Web dashboard: ${error?.message || error}`);
+            window.showErrorToast?.("Couldn't open the web dashboard. Open the logs for details.", { logs: true });
+        }
     });
 
     const remoteItem = menu.querySelector('[data-action="remote-start"]');
@@ -2774,14 +2870,44 @@ async function setupHwidSpoofInput() {
         return;
     }
 
-    const properties = await window.electron.readProperties();
-    checkbox.checked = properties['hwid_spoof'] === 'true';
+    await syncHwidSpoofSwitch();
 
     checkbox.addEventListener('change', async () => {
+        const account = selectedJagexAccount();
+        if (account) {
+            const wanted = checkbox.checked;
+            const result = await window.electron.setHwidSpoofJagexAccount(account.accountId, wanted);
+            if (result?.error) {
+                window.electron.errorAlert(`Couldn't save the hardware ID setting for ${account.displayName || 'this account'}: ${result.error}`);
+            } else {
+                account.hwidSpoof = wanted;
+            }
+            // another account may have been picked while this saved: show whatever is selected now
+            await syncHwidSpoofSwitch();
+            return;
+        }
+        // no account selected: this is the default for accounts that never chose
         const latestProperties = await window.electron.readProperties();
         latestProperties['hwid_spoof'] = checkbox.checked ? 'true' : 'false';
         await window.electron.writeProperties(latestProperties);
     });
+}
+
+function selectedJagexAccount() {
+    const selected = document.getElementById('character')?.value;
+    return accounts?.find((x) => x.accountId === selected) || null;
+}
+
+// same rule as libs/start-options.js hwidSpoofFor, which the dashboard launches use
+async function syncHwidSpoofSwitch() {
+    const checkbox = document.getElementById('hwid-spoof');
+    if (!checkbox) return;
+    const account = selectedJagexAccount();
+    const properties = await window.electron.readProperties();
+    const own = typeof account?.hwidSpoof === 'boolean';
+    checkbox.checked = own ? account.hwidSpoof : properties['hwid_spoof'] === 'true';
+    const state = document.querySelector('.hwid-spoof-state');
+    if (state) state.dataset.note = account ? (own ? ' · this account' : ' · default') : '';
 }
 
 let accountDashboardRequest = 0;
@@ -2938,6 +3064,37 @@ function proxyLocation(proxy) {
 function proxyLabel(proxy) {
     const location = proxyLocation(proxy);
     return proxy.name ? `${proxy.name} (${location})` : location;
+}
+
+// Switching to an account without its own proxy keeps the last proxy shown, which may be another account's.
+// Characters on the same Jagex login share their proxy, so they don't count.
+function borrowedProxyOwner(account, proxyIp) {
+    const address = typeof proxyIp === 'string' ? proxyIp.trim() : '';
+    if (!address || account?.proxyIp?.trim()) return null;
+    return (accounts || []).find((other) =>
+        other.accountId !== account.accountId &&
+        !(account.sessionId && other.sessionId === account.sessionId) &&
+        other.proxyIp?.trim() === address
+    ) || null;
+}
+
+async function confirmBorrowedProxy(account, proxyIp) {
+    const owner = borrowedProxyOwner(account, proxyIp);
+    if (!owner) return true;
+    const address = proxyIp.trim();
+    const saved = readSavedProxies(await window.electron.readProperties()).find((proxy) => proxy.address === address);
+    const proxyName = saved ? proxyLabel(saved) : proxyLocation({ address });
+    const name = account.displayName?.trim() || 'this account';
+    const ownerName = owner.displayName?.trim() || 'another account';
+    const confirmed = await window.electron.showConfirmationDialog(
+        `Start ${name} through ${ownerName}'s proxy?`,
+        `The proxy selected is ${proxyName}, which ${ownerName} logged in with. ${name} has no proxy of its own, so the launcher kept the last one shown. Accounts that share a proxy can be linked. Cancel to pick a different proxy first.`,
+        'Proxy check',
+        'Cancel',
+        'Start anyway',
+        { defaultId: 0, cancelId: 0, confirmIndex: 1 }
+    );
+    return confirmed === true;
 }
 
 function readSavedProxies(properties) {

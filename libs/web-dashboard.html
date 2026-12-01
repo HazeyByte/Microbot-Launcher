@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en" data-theme="gold">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Sessions · Microbot</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="mb-app">
+<header class="topbar">
+    <div class="topbar-row">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <h1 id="brand-title" class="brand-title">Sessions</h1>
+            <p id="live" class="live"><span class="live-dot" aria-hidden="true"></span><span id="live-text">Connecting…</span></p>
+        </div>
+        <nav id="views" class="view-tabs" aria-label="Pages"></nav>
+        <div class="topbar-tools">
+            <button class="btn is-quiet" type="button" data-launch><span class="btn-text">Launch</span></button>
+            <button id="close-all" class="btn is-quiet is-desktop-only" type="button" title="Log out and close every client"><span class="btn-text">Close all</span></button>
+            <label class="search">
+                <span class="visually-hidden">Find a client</span>
+                <input id="search" type="search" placeholder="Find a client  /" autocomplete="off">
+            </label>
+            <button id="palette-open" class="btn is-quiet" type="button" title="Do anything from the keyboard (Ctrl+K)">
+                <span class="btn-text">Commands</span><kbd>Ctrl K</kbd>
+            </button>
+            <button id="stats" class="btn is-toggle" type="button" aria-pressed="false" title="Show XP, levels and breaks. The clients only gather them while this is on.">
+                <span class="btn-text">Stats</span>
+            </button>
+            <button id="notify" class="btn is-icon is-toggle" type="button" aria-pressed="false"></button>
+        </div>
+    </div>
+    <div class="topbar-row is-second">
+        <nav id="chips" class="chips" aria-label="Show clients by state"></nav>
+        <div id="bulk" class="bulk" role="group" aria-label="Every client"></div>
+    </div>
+</header>
+
+<main class="fleet">
+    <p id="problem" class="problem" role="alert" hidden></p>
+    <section id="metrics" class="metrics" aria-label="All clients at a glance" hidden></section>
+    <section id="empty" class="empty" hidden>
+        <span class="brand-mark is-big" aria-hidden="true"></span>
+        <h2>No clients running</h2>
+        <p>Press Play in the launcher with a combined client jar, or launch one from here. Each client shows up here with a live preview, its script and its alerts.</p>
+        <button class="btn is-primary" type="button" data-launch><span class="btn-text">Launch a client</span></button>
+    </section>
+    <p id="nomatch" class="hint is-center" hidden>No client matches that. Clear the search or pick another filter.</p>
+    <div id="grid" class="grid" aria-label="Clients"></div>
+</main>
+
+<main id="queue-view" class="queue-page" aria-labelledby="brand-title">
+    <nav id="queue-accounts" class="chips" aria-label="Account"></nav>
+    <section id="queue-noclient" class="empty" hidden>
+        <h2>No client running</h2>
+        <p>A queue runs inside a client. Launch one, then build its queue here.</p>
+        <button class="btn is-primary" type="button" data-launch><span class="btn-text">Launch a client</span></button>
+    </section>
+    <div id="queue-main" class="queue-layout" hidden>
+        <div class="queue-col">
+            <section id="queue-now" class="panel now" aria-label="Running now" hidden></section>
+            <section class="panel" aria-labelledby="queue-name">
+                <div class="panel-head">
+                    <h2 id="queue-name" class="section-title"></h2>
+                    <div id="queue-actions" class="row is-wrap"></div>
+                </div>
+                <p id="queue-empty" class="hint">No steps yet. Add a plugin, a log in, a break… below.</p>
+                <ol id="queue-steps" class="steps"></ol>
+                <div id="queue-add" class="add-bar" role="group" aria-label="Add a step"></div>
+                <div id="queue-finish"></div>
+            </section>
+        </div>
+        <aside class="queue-col">
+            <section id="queue-preflight" class="panel" aria-label="Pre-flight"></section>
+            <section class="panel" aria-labelledby="queue-log-title">
+                <div class="panel-head">
+                    <h2 id="queue-log-title" class="section-title">Log</h2>
+                    <div id="queue-log-filter" class="chips" role="group" aria-label="Show"></div>
+                </div>
+                <pre id="queue-log" class="log-lines is-panel" tabindex="0" aria-label="The client's recent log, newest last"></pre>
+                <button id="queue-log-open" class="btn is-quiet" type="button"><span class="btn-text">Open full log</span></button>
+            </section>
+        </aside>
+    </div>
+    <p id="queue-status" class="visually-hidden" role="status"></p>
+    <p id="queue-announce" class="visually-hidden" aria-live="polite"></p>
+</main>
+
+<main id="recipes-view" class="queue-page" aria-labelledby="brand-title">
+    <p id="recipes-empty" class="hint is-center" hidden>No saved recipes yet. Build a queue and press Save as recipe.</p>
+    <ul id="recipes-list" class="recipes"></ul>
+</main>
+
+<main id="help-view" class="queue-page guide" aria-labelledby="brand-title">
+    <section class="panel">
+        <h2>What this page does</h2>
+        <p>Watch and control every client the launcher runs, and line up plugins to run one after another with log ins, breaks and world hops in between: a <strong>queue</strong>. It works from your phone too (Phone access in the launcher menu).</p>
+    </section>
+    <section class="panel">
+        <h2>Sessions</h2>
+        <ul>
+            <li><strong>Cards</strong> show each client: live preview, script, state and alerts. <em>More</em> opens its drawer.</li>
+            <li><strong>Drawer, Session row</strong>: <em>Log in</em>, <em>Open log</em>, <em>Restart</em> (closes and opens it again with the same settings; a running queue carries on) and <em>Close client</em> (logs out safely, then closes; it won't close while you're playing on it).</li>
+            <li><strong>Launch</strong> (top bar) starts a client for an account with a client jar. RAM, proxy and spoofing come from the launcher's settings.</li>
+            <li><strong>Close all</strong> logs out and closes every client. It asks first, and isn't on the phone layout.</li>
+        </ul>
+    </section>
+    <section class="panel">
+        <h2>Building a queue</h2>
+        <ol>
+            <li>Open <strong>Queue</strong> and pick the account at the top.</li>
+            <li>Add steps with the <strong>+</strong> buttons. Click a step to edit it. Drag the grip or use the arrows to reorder. The cross removes it, with Undo for 8 seconds.</li>
+            <li>Choose what happens <strong>When finished</strong>.</li>
+            <li>Check <strong>Pre-flight</strong>, then press <strong>Start</strong>.</li>
+        </ol>
+        <h3>Steps</h3>
+        <ul>
+            <li><strong>Plugin</strong> runs a plugin until a goal is met. With several goals, whichever comes first ends it. With none, it runs until the plugin reports it's done.</li>
+            <li><strong>Goals</strong>: reach a level, gain XP, have a number of an item (inventory, bank or both; the bank counts once it has been opened this session), or a time range.</li>
+            <li><strong>Log in</strong> uses the profile's world or a random members or free world, and clears the welcome screen.</li>
+            <li><strong>Log out</strong> waits until out of combat (you can turn that off).</li>
+            <li><strong>Break</strong> waits a random time in its range, logged out unless you choose otherwise.</li>
+            <li><strong>Hop world</strong> moves to a random or chosen world.</li>
+            <li><strong>Repeat</strong> goes back to an earlier step a number of times.</li>
+        </ul>
+        <p>Ranges like <em>45–70 min</em> get a fresh random time each run. <strong>Queue-ready</strong> plugins are known to start and stop cleanly. <strong>Untested</strong> ones still work: the queue logs in and clears the welcome screen before each one.</p>
+    </section>
+    <section class="panel">
+        <h2>While a queue runs</h2>
+        <ul>
+            <li><strong>Pause</strong> holds the queue (the same pause as the client's pause button). <em>Resume</em> only clears a pause set here.</li>
+            <li><strong>Skip step</strong> stops the current step's plugin and moves straight to the next step, without waiting for its goal. On the last step it goes to When finished.</li>
+            <li><strong>+30 min</strong> adds 30 minutes to the current step's time goal or break.</li>
+            <li><strong>Stop</strong> ends the queue for good (it asks first). It stops the plugin and leaves the account where it is: no log out, no When finished.</li>
+            <li><strong>The queue only logs out where you told it to</strong>: a Log out step, an offline Break, or When finished. A stop, an error or a failure never logs out or closes the client.</li>
+            <li>If a plugin stops and the queue didn't ask it to (you turned it off, it ran out of supplies, it gave up), the queue <strong>waits for you</strong>, still logged in: <em>Resume step</em> starts it again (time and goal progress kept), <em>Skip step</em> moves on, <em>Stop</em> ends the queue. The card, Activity, an in-game chat line and the Microbot side panel all say so, and the side panel has the same buttons.</li>
+            <li>A plugin that crashes or stalls is restarted once; if it happens again in the same step, the queue waits for you.</li>
+            <li>A plugin that supports the queue can say it's done (the queue moves on) or why it can't carry on (the queue waits for you with that reason).</li>
+            <li>You can edit, move or remove steps after the current one while it runs. Steps that ran or are running are locked.</li>
+            <li>If you use the mouse or keyboard on the client, or pause it, the queue waits for you and its time doesn't count.</li>
+            <li>If the client crashes, the launcher opens it again and the queue carries on from its step, at most 3 times an hour.</li>
+            <li>An expired Jagex sign-in stops the queue with "Sign in again in the launcher". It never retries that by itself.</li>
+        </ul>
+    </section>
+    <section class="panel">
+        <h2>Log, Recipes and History</h2>
+        <ul>
+            <li><strong>Activity</strong> (a client's Manage drawer) is everything that happened to it, newest first, each line marked with where it came from: <em>Queue</em> (started, each step, goal reached, paused, stopped, failed, finished), <em>Alert</em> (script stops and errors, log outs, deaths, bans) and <em>Launcher</em> (launched, relaunched after a crash, close or restart asked, a start that looks stuck). A queue failure flags the client's card like a death does.</li>
+            <li><strong>Log</strong> (Queue tab): <em>Activity</em> is the queue's own story; <em>Full log</em> is the client's raw lines, refreshed every few seconds. <em>Open full log</em> shows the last 200.</li>
+            <li><strong>Recipes</strong>: <em>Save as recipe</em> keeps a queue to reuse. Start it on any running client, open it in the Queue tab to change it, duplicate or delete it.</li>
+            <li><strong>History</strong> lists runs still going at the top, then finished runs (done, failed or ended) and why.</li>
+        </ul>
+    </section>
+</main>
+
+<main id="history-view" class="queue-page" aria-labelledby="brand-title">
+    <p id="history-empty" class="hint is-center" hidden>No queue runs yet. A run is saved here when it ends; running ones show at the top.</p>
+    <ul id="history-list" class="runs"></ul>
+</main>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<p id="announce" class="visually-hidden" aria-live="assertive"></p>
+<p id="announce-polite" class="visually-hidden" aria-live="polite"></p>
+
+<dialog id="drawer" class="sheet" closedby="any" aria-labelledby="drawer-title">
+    <header class="sheet-head">
+        <div class="sheet-title-row">
+            <h1 id="drawer-title" class="sheet-title"></h1>
+            <span id="drawer-pill" class="pill"></span>
+            <button id="drawer-close" class="btn is-icon is-quiet" type="button" aria-label="Close"><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+        </div>
+        <p id="drawer-line" class="sheet-line"></p>
+        <div id="drawer-tabs" class="tabs" role="tablist" aria-label="Client"></div>
+    </header>
+    <div id="drawer-panel" class="sheet-panel" role="tabpanel"></div>
+</dialog>
+
+<dialog id="viewer" class="viewer" closedby="any" aria-labelledby="viewer-title">
+    <header class="viewer-head">
+        <div>
+            <h1 id="viewer-title" class="sheet-title"></h1>
+            <p id="viewer-line" class="sheet-line"></p>
+        </div>
+        <div class="row">
+            <button id="viewer-manage" class="btn is-quiet" type="button"><span class="btn-text">Manage</span></button>
+            <button id="viewer-close" class="btn is-icon is-quiet" type="button" aria-label="Close" autofocus><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+        </div>
+    </header>
+    <div class="viewer-stage">
+        <img id="viewer-img" alt="The client's game, live">
+        <p id="viewer-wait" class="hint">Loading the live view…</p>
+    </div>
+</dialog>
+
+<dialog id="palette" class="palette" closedby="any" aria-label="Commands">
+    <input id="palette-input" class="palette-input" type="text" placeholder="Walk to a bank, start a script, pause everything…" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" autofocus>
+    <ul id="palette-list" class="palette-list" role="listbox" aria-label="Matching commands"></ul>
+    <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> to choose, <kbd>Enter</kbd> to run, <kbd>Esc</kbd> to close</p>
+</dialog>
+
+<dialog id="phone" class="confirm phone" closedby="any" aria-labelledby="phone-title">
+    <form method="dialog">
+        <h1 id="phone-title" class="sheet-title">Open on your phone</h1>
+        <p>Scan this with your phone's camera, with Tailscale switched on. Your phone then remembers it: add the page to your home screen to open it again.</p>
+        <img id="phone-qr" class="phone-qr" alt="QR code for the phone link" width="260" height="260">
+        <p class="phone-note">Keep it private: the code works like a password. Phone access in the launcher menu can stop it and retire the code.</p>
+        <div class="row is-end">
+            <button class="btn" value="close" autofocus><span class="btn-text">Done</span></button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog">
+        <h1 id="confirm-title" class="sheet-title"></h1>
+        <p id="confirm-text"></p>
+        <div class="row is-end">
+            <button class="btn is-quiet" value="cancel" autofocus><span class="btn-text">Cancel</span></button>
+            <button id="confirm-ok" class="btn is-danger" value="ok"></button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="step-editor" class="sheet editor" closedby="any" aria-labelledby="step-editor-title">
+    <form method="dialog" class="editor-form">
+        <header class="sheet-head">
+            <div class="sheet-title-row">
+                <h1 id="step-editor-title" class="sheet-title"></h1>
+                <button class="btn is-icon is-quiet" value="cancel" aria-label="Close"><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+            </div>
+        </header>
+        <div id="step-editor-body" class="sheet-panel"></div>
+        <footer class="sheet-foot row is-end">
+            <button class="btn is-quiet" value="cancel"><span class="btn-text">Cancel</span></button>
+            <button id="step-editor-save" class="btn is-primary" value="save"></button>
+        </footer>
+    </form>
+</dialog>
+
+<dialog id="plugin-picker" class="sheet editor" closedby="any" aria-labelledby="plugin-picker-title">
+    <header class="sheet-head">
+        <div class="sheet-title-row">
+            <h1 id="plugin-picker-title" class="sheet-title">Pick a plugin</h1>
+            <form method="dialog"><button class="btn is-icon is-quiet" value="cancel" aria-label="Close"><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button></form>
+        </div>
+        <input id="plugin-search" class="input" type="search" placeholder="Search plugins" aria-label="Search plugins" autocomplete="off" autofocus>
+        <div id="plugin-filters" class="chips" role="group" aria-label="Show"></div>
+    </header>
+    <ul id="plugin-list" class="sheet-panel plugin-list"></ul>
+</dialog>
+
+<dialog id="log" class="sheet editor" closedby="any" aria-labelledby="log-title">
+    <header class="sheet-head">
+        <div class="sheet-title-row">
+            <h1 id="log-title" class="sheet-title"></h1>
+            <form method="dialog"><button class="btn is-icon is-quiet" value="close" aria-label="Close" autofocus><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button></form>
+        </div>
+    </header>
+    <pre id="log-lines" class="log-lines" tabindex="0"></pre>
+</dialog>
+
+<dialog id="launch" class="confirm" closedby="any" aria-labelledby="launch-title">
+    <form method="dialog">
+        <h1 id="launch-title" class="sheet-title">Launch a client</h1>
+        <div id="launch-body" class="launch-body"></div>
+        <p class="hint">RAM, proxy and spoofing come from the launcher's own settings for that account.</p>
+        <div class="row is-end">
+            <button class="btn is-quiet" value="cancel" autofocus><span class="btn-text">Cancel</span></button>
+            <button id="launch-go" class="btn is-primary" type="button"><span class="btn-text">Launch</span></button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="ask" class="confirm" closedby="any" aria-labelledby="ask-title">
+    <form method="dialog">
+        <h1 id="ask-title" class="sheet-title"></h1>
+        <label class="num"><span id="ask-label" class="field-label"></span><input id="ask-input" class="input" maxlength="200" autofocus></label>
+        <div class="row is-end">
+            <button class="btn is-quiet" value="cancel"><span class="btn-text">Cancel</span></button>
+            <button class="btn is-primary" value="ok"><span class="btn-text">Save</span></button>
+        </div>
+    </form>
+</dialog>
+
+<script nonce="__NONCE__">window.MICROBOT_SESSIONS_PURE = true; window.MICROBOT_WEB_APP = true;</script>
+<script src="/assets/custom-theme.js"></script>
+<script src="/assets/theme-apply.js"></script>
+<script src="/assets/client-manager.js"></script>
+<script src="/assets/app.js"></script>
+<script src="/assets/queue.js"></script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+const { resumeEnv } = require('./queue-store.js');
 module.exports = async function (deps) {
     const { spawn, path, dialog, shell, log, fs, microbotDir, ipcMain, clipboard, packageJson } = deps;
     const os = require('os');
@@ -76,14 +77,15 @@ module.exports = async function (deps) {
 
     const NO_LOGIN = 'This Jagex account has no saved login. Click Add accounts and log in with Jagex again.';
 
-    async function prepareLaunch({ version, proxy, account, ramPreference, hwidSpoof }) {
+    async function prepareLaunch({ version, proxy, account, ramPreference, hwidSpoof, extraEnv }) {
         const built = buildCommandArgs({ version, proxy, ramPreference, hwidSpoof, profile: account && account.profile });
         if (built.error) return built;
         if (!jagexCredentials(account)) {
             return { error: NO_LOGIN, problem: { kind: 'jagex-account-needed', title: 'Jagex Account Needed', message: NO_LOGIN } };
         }
         const token = await alertToken(account && account.profile, account);
-        const managed = await managedSession(account);
+        const managed = await managedSession(account, version, launchRefFor({ version, proxy, account, ramPreference, hwidSpoof }),
+            resumeEnv(extraEnv).MICROBOT_QUEUE_RESUME);
         return {
             commandArgs: built.commandArgs,
             secrets: withToken(withToken(accountSecrets(account), token), managed && managed.env.MICROBOT_AGENT_TOKEN),
@@ -97,7 +99,9 @@ module.exports = async function (deps) {
             log.error(prepared.error);
             return { problem: prepared.problem || { kind: 'invalid-proxy', title: 'Invalid Proxy', message: prepared.error } };
         }
-        return checkJavaAndRunJar(prepared.commandArgs, prepared.secrets, options.progress, prepared.env, {
+        // a relaunch after a crash tells the client which queue run to carry on; nothing else gets in this way
+        const env = { ...prepared.env, ...resumeEnv(options.extraEnv) };
+        return checkJavaAndRunJar(prepared.commandArgs, prepared.secrets, options.progress, env, {
             interactive: false
         });
     }
@@ -148,12 +152,43 @@ module.exports = async function (deps) {
     }
 
     // the Clients view needs a port and token for this client; a failure only means it is not listed there
-    async function managedSession(account) {
+    // references only (account id, jar, settings, proxy id): Restart and crash relaunch look the account up again
+    function launchRefFor({ version, proxy, account, ramPreference, hwidSpoof }) {
+        if (!account || typeof account.accountId !== 'string') return null;
+        const proxyIp = proxy && typeof proxy.proxyIp === 'string' ? proxy.proxyIp.trim() : '';
+        let proxyId = null;
+        if (proxyIp) {
+            try {
+                proxyId = proxyIds().idFor(proxyIp);
+            } catch (error) {
+                log.warn(`Could not name the proxy for a later restart: ${error.message}`);
+            }
+        }
+        return {
+            accountId: account.accountId,
+            profile: typeof account.profile === 'string' ? account.profile : null,
+            version,
+            ramPreference: typeof ramPreference === 'string' ? ramPreference : null,
+            hwidSpoof: typeof hwidSpoof === 'boolean' ? hwidSpoof : null,
+            proxyId
+        };
+    }
+
+    let proxyChoicesCache = null;
+    const proxyIds = () => {
+        if (!proxyChoicesCache) proxyChoicesCache = require('./proxy-choices.js')({ fs: deps.fs, path: deps.path, microbotDir: deps.microbotDir });
+        return proxyChoicesCache;
+    };
+
+    async function managedSession(account, version, launchRef = null, resumeRunId = null) {
         if (!deps.clientManager) return null;
         try {
             return await deps.clientManager.newSession({
                 profile: account && account.profile,
-                name: account && account.displayName
+                name: account && account.displayName,
+                version,
+                launchRef,
+                resumeRunId
             });
         } catch (error) {
             log.warn(`Could not set up the Clients view for this client: ${error.message}`);

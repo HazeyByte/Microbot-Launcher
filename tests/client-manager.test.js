@@ -74,7 +74,7 @@ describe('client manager', () => {
         const list = await manager.list();
 
         expect(list).toEqual([
-            { id: '1', name: 'Zezima', profile: null, startedAt: 5000, online: true, status: { mode: 'MINIMISED', loggedIn: true } }
+            { id: '1', name: 'Zezima', profile: null, startedAt: 5000, version: null, answered: true, online: true, stuck: false, events: [], status: { mode: 'MINIMISED', loggedIn: true } }
         ]);
         expect(JSON.stringify(list)).not.toContain('secret-token');
         expect(JSON.stringify(list)).not.toContain(String(client.port));

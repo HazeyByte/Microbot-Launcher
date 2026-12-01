@@ -171,6 +171,61 @@ describe('refresh-accounts IPC handler', () => {
         ]);
     });
 
+    test('refresh-accounts names the accounts whose login expired, a few at a time', async () => {
+        const accountsFile = path.join(testTempDir, 'accounts.json');
+        const names = ['Alice', 'Bob', 'Carl', 'Dana', 'Eve'];
+        fs.writeFileSync(
+            accountsFile,
+            JSON.stringify([
+                ...names.map((displayName, i) => ({ accountId: `x${i}`, displayName, sessionId: `S${i}` })),
+                { accountId: 'x9', displayName: ' ', sessionId: 'S9' },
+                { accountId: 'ok', displayName: 'Fine', sessionId: 'LIVE' }
+            ])
+        );
+        writeAccountsToFile.mockImplementation(async (sessionId) => (sessionId === 'LIVE' ? { ok: true } : { ok: false, status: 401 }));
+
+        const result = await registeredHandlers['refresh-accounts']();
+
+        expect(result.failedSessions).toBe(6);
+        expect(result.warning).toBe(
+            "Couldn't refresh the Jagex login for Alice, Bob, Carl and 3 more (expired, or the proxy can't be reached). Log in again with those accounts."
+        );
+        expect(result.warning).not.toContain('Fine');
+    });
+
+    test('a display name that is not text is skipped, not a crash', async () => {
+        fs.writeFileSync(
+            path.join(testTempDir, 'accounts.json'),
+            JSON.stringify([
+                { accountId: 'a', displayName: 42, sessionId: 'S1' },
+                { accountId: 'b', displayName: 'Bob', sessionId: 'S2' }
+            ])
+        );
+        writeAccountsToFile.mockImplementation(async (sessionId) => ({ ok: sessionId === 'S2' }));
+
+        const result = await registeredHandlers['refresh-accounts']();
+
+        expect(result.failedSessions).toBe(1);
+        expect(result.warning).toMatch(/1 of 2 Jagex session/);
+    });
+
+    test('one named account reads naturally', async () => {
+        fs.writeFileSync(
+            path.join(testTempDir, 'accounts.json'),
+            JSON.stringify([
+                { accountId: 'a', displayName: 'Alice', sessionId: 'S1' },
+                { accountId: 'b', displayName: 'Bob', sessionId: 'S2' }
+            ])
+        );
+        writeAccountsToFile.mockImplementation(async (sessionId) => ({ ok: sessionId === 'S2' }));
+
+        const result = await registeredHandlers['refresh-accounts']();
+
+        expect(result.warning).toBe(
+            "Couldn't refresh the Jagex login for Alice (expired, or the proxy can't be reached). Log in again with that account."
+        );
+    });
+
     test('refresh-accounts returns an error when every session fails', async () => {
         writeAccountsToFile.mockResolvedValue({ ok: false, status: 401 });
 
@@ -178,7 +233,7 @@ describe('refresh-accounts IPC handler', () => {
 
         expect(result.success).toBeUndefined();
         expect(result.failedSessions).toBe(1);
-        expect(result.error).toMatch(/log in again/);
+        expect(result.error).toMatch(/log in again/i);
     });
 
     test('refresh-accounts errors when accounts.json missing', async () => {
@@ -207,7 +262,7 @@ describe('refresh-accounts IPC handler', () => {
 
         const result = await registeredHandlers['refresh-accounts']({}, { proxyIp: 'file:///etc/passwd' });
 
-        expect(result.error).toMatch(/could not be refreshed/);
+        expect(result.error).toMatch(/Couldn't refresh the Jagex login for Test Account/);
         expect(writeAccountsToFile).not.toHaveBeenCalled();
     });
 

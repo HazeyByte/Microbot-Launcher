@@ -139,6 +139,15 @@ async function loadLibraries() {
                     decrypt: (buffer) => safeStorage.decryptString(buffer)
                 })
                 : null;
+            const queueStore = require(path.join(__dirname, 'libs', 'queue-store.js'))({
+                fs,
+                path,
+                crypto: require('crypto'),
+                log,
+                file: path.join(app.getPath('userData'), 'queue-recipes.json'),
+                historyFile: path.join(app.getPath('userData'), 'queue-history.json')
+            });
+            deps.queueStore = queueStore;
             deps.clientManager = createClientManager({
                 ipcMain,
                 log,
@@ -148,6 +157,71 @@ async function loadLibraries() {
             });
             background.setTrayItems(trayItems([]));
             clientManager = deps.clientManager;
+            clientManager.setQueueStore(queueStore);
+            // the same sessions as a local web page (127.0.0.1 only, keyed); a dashboard that fails to start never blocks the launcher
+            try {
+                // a phone on the same tailnet reaches the dashboard through Tailscale Serve; checked now and every minute
+                const tailscale = require(path.join(__dirname, 'libs', 'tailscale.js'))({ log });
+                tailscale.status().catch(() => {});
+                setInterval(() => tailscale.status().catch(() => {}), 60000).unref?.();
+                const webDashboard = require(path.join(__dirname, 'libs', 'web-dashboard.js'))({
+                    clientManager: deps.clientManager,
+                    log,
+                    keyFile: path.join(app.getPath('userData'), 'web-dashboard.json'),
+                    readTheme: () => require(path.join(__dirname, 'libs', 'theme-settings.js')).read(),
+                    tailnetHost: () => tailscale.host(),
+                    queueStore: () => deps.queueStore,
+                    launcher: () => deps.launcher || null
+                });
+                const ready = webDashboard.start();
+                ready.catch((error) => log.error('Web dashboard did not start:', error));
+                ipcMain.handle('web-dashboard:open', async () => {
+                    await ready;
+                    await shell.openExternal(webDashboard.url());
+                    return { ok: true };
+                });
+                // phone access is remembered; Tailscale shares the dashboard only while the launcher runs
+                const phoneFile = path.join(app.getPath('userData'), 'phone-access.json');
+                const phoneOn = () => {
+                    try { return JSON.parse(fs.readFileSync(phoneFile, 'utf8')).on === true; } catch { return false; }
+                };
+                const setPhoneOn = (on) => {
+                    try { fs.writeFileSync(phoneFile, JSON.stringify({ on })); } catch (error) { log.warn(`Phone access setting not saved: ${error.message}`); }
+                };
+                ready.then(async () => {
+                    if (!phoneOn()) return;
+                    const status = await tailscale.status();
+                    if (status.state === 'running' && status.https) await tailscale.serve(webDashboard.port());
+                }).catch(() => {});
+                // the sharing must not outlive the launcher: another program could take the port later
+                app.on('will-quit', () => { if (phoneOn()) tailscale.serveOffNow(); });
+                // 'check' says where Tailscale stands; 'setup' shares and copies the phone link; 'stop' stops sharing
+                // and replaces the key, so links handed out before stop working
+                ipcMain.handle('web-dashboard:phone', async (_event, action) => {
+                    await ready;
+                    if (action === 'stop') {
+                        await tailscale.serveOff();
+                        setPhoneOn(false);
+                        webDashboard.rotateKey();
+                        return { state: 'stopped' };
+                    }
+                    const status = await tailscale.status();
+                    if (status.state !== 'running' || !status.host) return { state: status.state, on: phoneOn() };
+                    if (!status.https) return { state: 'no-https', host: status.host, on: phoneOn() };
+                    if (action !== 'setup') return { state: 'ready', host: status.host, on: phoneOn() };
+                    const served = await tailscale.serve(webDashboard.port());
+                    if (!served.ok) return { state: 'serve-failed', error: served.error };
+                    // the name could have changed while sharing was switched on: copy the link for the name it has now
+                    const link = webDashboard.phoneUrl();
+                    if (!link) return { state: 'serve-failed', error: 'Tailscale disconnected while setting up. Try again.' };
+                    setPhoneOn(true);
+                    clipboard.writeText(link);
+                    await shell.openExternal(`${webDashboard.url()}#phone`);
+                    return { state: 'done', host: status.host };
+                });
+            } catch (dashboardError) {
+                log.error('Error setting up the web dashboard:', dashboardError);
+            }
             // development: MICROBOT_MANAGER_ADOPT=port:token,port:token lists clients that are already running
             if (process.env.DEBUG && process.env.MICROBOT_MANAGER_ADOPT) {
                 process.env.MICROBOT_MANAGER_ADOPT.split(',').forEach((pair, index) => {
@@ -207,6 +281,11 @@ async function loadLibraries() {
         }
         if (typeof handler === 'function') {
             const launcher = await handler(deps);
+            if (launcher) {
+                // Restart, crash relaunch and the web page's Launch start clients through the launcher's own checks
+                deps.launcher = launcher;
+                if (deps.clientManager) deps.clientManager.setLauncher(launcher);
+            }
             if (apiAuth && launcher) {
                 try {
                     remoteStart = require(path.join(__dirname, 'libs', 'remote-start.js'))({

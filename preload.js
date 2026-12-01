@@ -19,7 +19,15 @@ contextBridge.exposeInMainWorld('electron', {
     clientManager: {
         list: (options) => ipcRenderer.invoke('client-manager:list', options),
         thumbnail: (id, width) => ipcRenderer.invoke('client-manager:thumbnail', id, width),
-        control: (id, action) => ipcRenderer.invoke('client-manager:control', id, action)
+        control: (id, action) => ipcRenderer.invoke('client-manager:control', id, action),
+        scripts: (id) => ipcRenderer.invoke('client-manager:scripts', id),
+        startScript: (id, scriptId, config) => ipcRenderer.invoke('client-manager:start-script', id, scriptId, config),
+        scriptConfig: (id, scriptId) => ipcRenderer.invoke('client-manager:script-config', id, scriptId),
+        walkPresets: (id) => ipcRenderer.invoke('client-manager:walk-presets', id),
+        walk: (id, target) => ipcRenderer.invoke('client-manager:walk', id, target),
+        applyConfig: (id, scriptId, config) => ipcRenderer.invoke('client-manager:apply-config', id, scriptId, config),
+        openWebDashboard: () => ipcRenderer.invoke('web-dashboard:open'),
+        phoneAccess: (action) => ipcRenderer.invoke('web-dashboard:phone', ['setup', 'stop'].includes(action) ? action : 'check')
     },
     minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
     maximizeWindow: () => ipcRenderer.invoke('maximize-window'),
@@ -54,6 +62,8 @@ contextBridge.exposeInMainWorld('electron', {
     removeAccounts: () => ipcRenderer.invoke('remove-accounts'),
     setProfileJagexAccount: (account, profile) =>
         ipcRenderer.invoke('set-profile-jagex', account, profile),
+    setHwidSpoofJagexAccount: (account, enabled) =>
+        ipcRenderer.invoke('set-hwid-spoof-jagex', account, enabled),
     clientExists: (version) => ipcRenderer.invoke('client-exists', version),
     launcherExists: () => ipcRenderer.invoke('launcher-exists'),
     overwriteCredentialProperties: (character) =>
