@@ -1,3 +1,16 @@
+// names the characters to log in again with; a session covers every character on that Jagex login
+function refreshFailureMessage(failedAccounts, failedSessions, totalSessions) {
+    const names = failedAccounts.map((account) => (typeof account?.displayName === 'string' ? account.displayName.trim() : '')).filter(Boolean);
+    if (names.length === 0) {
+        return `${failedSessions} of ${totalSessions} Jagex session(s) could not be refreshed (expired or proxy unreachable?). Please log in again with those accounts.`;
+    }
+    const shown = names.slice(0, 3).join(', ');
+    const more = failedAccounts.length - Math.min(names.length, 3);
+    const list = more > 0 ? `${shown} and ${more} more` : shown;
+    const which = failedAccounts.length === 1 ? 'that account' : 'those accounts';
+    return `Couldn't refresh the Jagex login for ${list} (expired, or the proxy can't be reached). Log in again with ${which}.`;
+}
+
 module.exports = async function (deps) {
     const {
         ipcMain,
@@ -12,7 +25,7 @@ module.exports = async function (deps) {
         app
     } = deps;
 
-    const url = 'https:/microbot.cloud';
+    const url = 'https://microbot.cloud';
     const filestorage = 'https://files.microbot.cloud';
 
     const { startAuthFlow, cancelAuthFlow, authFlowRunning } = require(path.join(
@@ -159,16 +172,17 @@ module.exports = async function (deps) {
                 return { error: 'No sessionId found in accounts.json' };
             }
 
-            let failedSessions = 0;
+            const failedIds = new Set();
             for (const [sessionId, proxyIp] of proxyBySession) {
                 const status = await refreshSession(writeAccountsToFile, sessionId, proxyIp);
                 if (!status || !status.ok) {
-                    failedSessions++;
+                    failedIds.add(sessionId);
                 }
             }
+            const failedSessions = failedIds.size;
             const warning =
                 failedSessions > 0
-                    ? `${failedSessions} of ${proxyBySession.size} Jagex session(s) could not be refreshed (expired or proxy unreachable?). Please log in again with those accounts.`
+                    ? refreshFailureMessage(accountsData.filter((account) => failedIds.has(account?.sessionId)), failedSessions, proxyBySession.size)
                     : undefined;
             if (failedSessions === proxyBySession.size) {
                 return { error: warning, failedSessions };
@@ -612,6 +626,7 @@ module.exports = async function (deps) {
         listVersions: () =>
             listClientJars(fs, microbotDir)
                 .filter((entry) => entry.kind === 'official')
-                .map((entry) => entry.version)
+                .map((entry) => entry.version),
+        listAllVersions: () => listClientJars(fs, microbotDir).map((entry) => entry.version)
     });
 };

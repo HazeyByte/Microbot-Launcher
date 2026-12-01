@@ -1,4 +1,4 @@
-const { buildStartOptions, ramChoicesFor, sanitizeRam } = require('../libs/start-options.js');
+const { buildStartOptions, hwidSpoofFor, ramChoicesFor, sanitizeRam } = require('../libs/start-options.js');
 
 const ids = {
     account: (accountId) => `a_${accountId}`,
@@ -87,6 +87,16 @@ describe('start options sent to the dashboard', () => {
         expect(build({ properties: {} }).defaults.version).toBeNull();
         const nightly = build({ properties: { version_pref: '2.6.44', client_channel: 'nightly' } }).defaults;
         expect(nightly).toMatchObject({ channel: 'nightly', version: null });
+    });
+
+    test("an account's own hardware ID choice beats the saved default, and only a real on/off counts", () => {
+        expect(hwidSpoofFor({ hwidSpoof: false }, { hwid_spoof: 'true' })).toBe(false);
+        expect(hwidSpoofFor({ hwidSpoof: true }, { hwid_spoof: 'false' })).toBe(true);
+        expect(hwidSpoofFor({}, { hwid_spoof: 'true' })).toBe(true);
+        expect(hwidSpoofFor({ hwidSpoof: 'true' }, { hwid_spoof: 'false' })).toBe(false);
+        expect(hwidSpoofFor(null, { hwid_spoof: 'true' })).toBe(true);
+        const accounts = [{ ...ACCOUNTS[0], hwidSpoof: false }, ...ACCOUNTS.slice(1)];
+        expect(build({ accounts, properties: { hwid_spoof: 'true', selected_account: '111' } }).defaults.hwidSpoof).toBe(false);
     });
 
     test('RAM and hardware ID spoofing follow the saved settings, like the Play screen', () => {

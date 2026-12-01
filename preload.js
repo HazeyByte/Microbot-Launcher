@@ -6,6 +6,29 @@ contextBridge.exposeInMainWorld('electron', {
         read: () => ipcRenderer.invoke('theme:read'),
         write: (value) => ipcRenderer.invoke('theme:write', value)
     },
+    themes: {
+        list: () => ipcRenderer.invoke('themes:list'),
+        save: (theme, id) => ipcRenderer.invoke('themes:save', theme, id),
+        remove: (id) => ipcRenderer.invoke('themes:delete', id),
+        images: () => ipcRenderer.invoke('themes:images'),
+        image: (name) => ipcRenderer.invoke('themes:image', name),
+        exportFile: (id) => ipcRenderer.invoke('themes:export', id),
+        openFolder: () => ipcRenderer.invoke('themes:open-folder'),
+        openGuide: () => ipcRenderer.invoke('themes:open-guide')
+    },
+    clientManager: {
+        list: (options) => ipcRenderer.invoke('client-manager:list', options),
+        thumbnail: (id, width) => ipcRenderer.invoke('client-manager:thumbnail', id, width),
+        control: (id, action) => ipcRenderer.invoke('client-manager:control', id, action),
+        scripts: (id) => ipcRenderer.invoke('client-manager:scripts', id),
+        startScript: (id, scriptId, config) => ipcRenderer.invoke('client-manager:start-script', id, scriptId, config),
+        scriptConfig: (id, scriptId) => ipcRenderer.invoke('client-manager:script-config', id, scriptId),
+        walkPresets: (id) => ipcRenderer.invoke('client-manager:walk-presets', id),
+        walk: (id, target) => ipcRenderer.invoke('client-manager:walk', id, target),
+        applyConfig: (id, scriptId, config) => ipcRenderer.invoke('client-manager:apply-config', id, scriptId, config),
+        openWebDashboard: () => ipcRenderer.invoke('web-dashboard:open'),
+        phoneAccess: (action) => ipcRenderer.invoke('web-dashboard:phone', ['setup', 'stop'].includes(action) ? action : 'check')
+    },
     minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
     maximizeWindow: () => ipcRenderer.invoke('maximize-window'),
     startAuthFlow: (proxy) => ipcRenderer.invoke('start-auth-flow', proxy),
@@ -17,6 +40,10 @@ contextBridge.exposeInMainWorld('electron', {
     nightlyStatus: (checkRemote) => ipcRenderer.invoke('nightly-status', checkRemote),
     readProperties: () => ipcRenderer.invoke('read-properties'),
     writeProperties: (data) => ipcRenderer.invoke('write-properties', data),
+    planProxies: {
+        list: () => ipcRenderer.invoke('plan-proxies:list'),
+        merge: (payload) => ipcRenderer.invoke('plan-proxies:merge', payload)
+    },
     fetchLauncherVersion: () => ipcRenderer.invoke('fetch-launcher-version'), //jagex launcher
     fetchClientVersion: () => ipcRenderer.invoke('fetch-client-version'),
     openLauncher: () => ipcRenderer.invoke('open-launcher'),
@@ -35,6 +62,8 @@ contextBridge.exposeInMainWorld('electron', {
     removeAccounts: () => ipcRenderer.invoke('remove-accounts'),
     setProfileJagexAccount: (account, profile) =>
         ipcRenderer.invoke('set-profile-jagex', account, profile),
+    setHwidSpoofJagexAccount: (account, enabled) =>
+        ipcRenderer.invoke('set-hwid-spoof-jagex', account, enabled),
     clientExists: (version) => ipcRenderer.invoke('client-exists', version),
     launcherExists: () => ipcRenderer.invoke('launcher-exists'),
     overwriteCredentialProperties: (character) =>
@@ -112,6 +141,7 @@ contextBridge.exposeInMainWorld('electron', {
         find: () => ipcRenderer.invoke('runelite-loader:find'),
         characters: () => ipcRenderer.invoke('runelite-loader:characters'),
         setCharacter: (accountId) => ipcRenderer.invoke('runelite-loader:set-character', accountId),
+        setProxy: (proxyId) => ipcRenderer.invoke('runelite-loader:set-proxy', proxyId),
         login: (accountId) => ipcRenderer.invoke('runelite-loader:login', accountId),
         onLaunchStatus: (func) => ipcRenderer.on('runelite-loader:launch-status', (event, data) => func(data)),
         onProgress: (func) => ipcRenderer.on('runelite-loader:progress', (event, data) => func(data))

@@ -1,10 +1,11 @@
 {
   "name": "microbot-launcher",
-  "version": "3.2.38",
+  "version": "3.2.40",
   "description": "Launcher for the microbot client",
   "main": "main.js",
   "scripts": {
     "dev": "cross-env DEBUG=true electron .",
+    "dev:cdp": "cross-env DEBUG=true electron . --remote-debugging-port=0",
     "dev:mock": "cross-env DEBUG=true MOCK_AUTH=1 MOCK_USERS='demo@microbot.com:DemoPassword123,test@example.com:TestPassword123' electron .",
     "start": "electron-forge start",
     "test": "jest",
@@ -41,6 +42,7 @@
     "https-proxy-agent": "^7.0.6",
     "patchright": "^1.52.5",
     "proxy-chain": "^2.7.1",
+    "qrcode": "^1.5.4",
     "update-electron-app": "^3.0.0"
   },
   "build": {
@@ -53,6 +55,7 @@
       "profiles-screen.js",
       "setup-guide.js",
       "runelite-loader-card.js",
+      "client-manager.js",
       "halloween.js",
       "preload.js",
       "package.json",
