@@ -497,7 +497,7 @@ describe('client manager', () => {
             { port: 25005, token: TOKEN, pid: 2 ** 53 },
             { port: 25006, token: TOKEN, pid: 4294967296 },
             { port: 25007, token: TOKEN, pid: 1.5 },
-            { port: 25008, token: TOKEN, pid: 4294967295, name: 'Max' },
+            { port: 25008, token: 'B'.repeat(43), pid: 4294967295, name: 'Max' },
             null
         ]);
         const manager = createManager({ log, store });

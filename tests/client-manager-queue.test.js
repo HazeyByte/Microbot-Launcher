@@ -402,6 +402,36 @@ describe('client manager: queue, close, restart, crash relaunch', () => {
         expect((await setup.manager.quit(setup.id)).error).toMatch(/no Sessions support/);
     });
 
+    test('two launchers sharing the client list never add back a client the other one saw end', async () => {
+        let saved = [];
+        const store = { load: () => saved, update: (change) => { saved = change(saved); } };
+        const queueStore = memoryQueueStore();
+        // launcher A starts a client that is running a queue
+        const a = createManager({ log, store });
+        const session = await a.newSession({ profile: 'Mainbot#', name: 'Brassbot', version: REF.version, launchRef: REF });
+        const fake = await fakeClient(session.env.MICROBOT_AGENT_TOKEN, { queue: { state: 'RUNNING', runId: RUN } });
+        servers.push(fake.server);
+        const proc = child();
+        a.attachForTest(session.env, proc, fake.port);
+        expect(saved).toHaveLength(1);
+        // launcher B opens, adopts it and sees its queue running
+        const b = createManager({ log, store, isAlive: () => true });
+        b.setQueueStore(queueStore);
+        expect(await b.list()).toMatchObject([{ online: true }]);
+        // the client ends: A removes it from the list
+        fake.server.close();
+        proc.emit('close', 0, null);
+        expect(saved).toEqual([]);
+        // B saves for its own reasons and must not write it back; its next look drops it, with no FAILED run
+        const own = await b.newSession({ profile: 'Alt', name: 'Other', version: REF.version, launchRef: REF });
+        const otherFake = await fakeClient(own.env.MICROBOT_AGENT_TOKEN, {});
+        servers.push(otherFake.server);
+        b.attachForTest(own.env, child(5151), otherFake.port);
+        expect(saved.map((entry) => entry.token)).toEqual([own.env.MICROBOT_AGENT_TOKEN]);
+        expect((await b.list()).map((entry) => entry.name)).toEqual(['Other']);
+        expect(queueStore.history).toEqual([]);
+    });
+
     test('list calls at the same moment share one round of requests', async () => {
         const setup = track(await started({ state: {} }));
         const before = setup.fake.seen.length;

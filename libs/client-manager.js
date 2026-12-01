@@ -180,13 +180,19 @@ module.exports = function ({
     // read-merge-write: another launcher may share the file, so only this launcher's clients are added or removed
     function persist() {
         if (!store) return;
-        const mine = [...clients.values()]
-            .filter((client) => client.attached)
-            .map(({ port, token, name, profile, startedAt, pid, portFile, lastMode, launchRef }) => ({ port, token, name, profile, startedAt, pid, portFile, lastMode, launchRef: launchRef || null }));
-        const own = new Set(mine.map((record) => record.token));
+        const record = ({ port, token, name, profile, startedAt, pid, portFile, lastMode, launchRef }) => ({ port, token, name, profile, startedAt, pid, portFile, lastMode, launchRef: launchRef || null });
+        const attached = [...clients.values()].filter((client) => client.attached);
+        // clients this launcher started are written back; restored ones (maybe another launcher's) are only updated
+        // in place, so a client the other launcher saw end and removed is never added back
+        const mine = attached.filter((client) => !client.restored).map(record);
+        const restored = new Map(attached.filter((client) => client.restored).map((client) => [client.token, record(client)]));
+        const own = new Set(mine.map((entry) => entry.token));
         try {
             store.update((saved) =>
-                (Array.isArray(saved) ? saved : []).filter((record) => validRecord(record) && !own.has(record.token) && !ended.has(record.token)).concat(mine)
+                (Array.isArray(saved) ? saved : [])
+                    .filter((entry) => validRecord(entry) && !own.has(entry.token) && !ended.has(entry.token))
+                    .map((entry) => restored.get(entry.token) || entry)
+                    .concat(mine)
             );
         } catch (error) {
             log.warn(`Could not save the list of running clients: ${error?.message || error}`);
@@ -198,6 +204,16 @@ module.exports = function ({
                 }, LOCK_STALE_MS);
                 if (retry.unref) retry.unref();
             }
+        }
+    }
+
+    // the tokens in the shared list right now; null when it can't be read, so nothing is dropped on a guess
+    function savedTokens() {
+        try {
+            const saved = store ? store.load() : null;
+            return Array.isArray(saved) ? new Set(saved.filter(validRecord).map((entry) => entry.token)) : null;
+        } catch {
+            return null;
         }
     }
 
@@ -447,13 +463,17 @@ module.exports = function ({
             log.warn(`Could not ask client ${client.id} for its status: ${result.reason?.message || result.reason}`);
             return { id: client.id, name: client.name, profile: client.profile, startedAt: client.startedAt, version: client.version || null, answered: Boolean(client.answered || client.restored), online: false, status: null, stuck: false };
         });
+        // a restored client that stopped answering and is no longer in the shared list was closed out by the launcher
+        // that started it: gone now, and that launcher writes its History
+        const missing = running.some((client) => client.restored && client.misses > 0) ? savedTokens() : null;
+        const closedElsewhere = (client) => Boolean(missing) && client.restored && client.misses > 0 && !missing.has(client.token);
         // a hidden client can be slow to answer for a while (startup, sleep, a busy machine): keep it while it runs
-        const gone = running.filter((client) => client.restored && client.misses >= RESTORED_MISSES
-            && !(Number.isInteger(client.pid) && isAlive(client.pid)));
+        const gone = running.filter((client) => closedElsewhere(client) || (client.restored && client.misses >= RESTORED_MISSES
+            && !(Number.isInteger(client.pid) && isAlive(client.pid))));
         if (gone.length) {
             gone.forEach((client) => {
                 const queueThen = client.lastQueue;
-                if (queueThen && (queueThen.state === 'RUNNING' || queueThen.state === 'HOLDING')) recordRun(client, queueThen, 'FAILED', 'Client gone');
+                if (!closedElsewhere(client) && queueThen && (queueThen.state === 'RUNNING' || queueThen.state === 'HOLDING')) recordRun(client, queueThen, 'FAILED', 'Client gone');
                 clients.delete(client.id);
                 ended.add(client.token);
             });
