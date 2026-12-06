@@ -108,6 +108,11 @@ async function loadLibraries() {
             } catch (dashboardError) {
                 log.error('Error setting up the dashboard session:', dashboardError);
             }
+            try {
+                require(path.join(__dirname, 'libs', 'plan-proxies.js'))({ ipcMain, log, auth: apiAuth });
+            } catch (planProxiesError) {
+                log.error('Error setting up plan proxy IPs:', planProxiesError);
+            }
         }
         try {
             deps.alerts = require(path.join(__dirname, 'libs', 'client-alerts.js'))({
@@ -221,6 +226,7 @@ async function createWindow() {
     }
 
     require(path.join(__dirname, 'libs', 'theme-settings.js')).register(ipcMain, log);
+    require(path.join(__dirname, 'libs', 'theme-library.js')).register(ipcMain, shell, log, dialog, undefined, BrowserWindow);
 
     try {
         const extraHandlers = require(path.join(

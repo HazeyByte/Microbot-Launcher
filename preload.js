@@ -6,6 +6,16 @@ contextBridge.exposeInMainWorld('electron', {
         read: () => ipcRenderer.invoke('theme:read'),
         write: (value) => ipcRenderer.invoke('theme:write', value)
     },
+    themes: {
+        list: (only) => ipcRenderer.invoke('themes:list', only),
+        save: (theme, id) => ipcRenderer.invoke('themes:save', theme, id),
+        remove: (id) => ipcRenderer.invoke('themes:delete', id),
+        images: () => ipcRenderer.invoke('themes:images'),
+        image: (name) => ipcRenderer.invoke('themes:image', name),
+        exportFile: (id) => ipcRenderer.invoke('themes:export', id),
+        openFolder: () => ipcRenderer.invoke('themes:open-folder'),
+        openGuide: () => ipcRenderer.invoke('themes:open-guide')
+    },
     minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
     maximizeWindow: () => ipcRenderer.invoke('maximize-window'),
     startAuthFlow: (proxy) => ipcRenderer.invoke('start-auth-flow', proxy),
@@ -17,6 +27,10 @@ contextBridge.exposeInMainWorld('electron', {
     nightlyStatus: (checkRemote) => ipcRenderer.invoke('nightly-status', checkRemote),
     readProperties: () => ipcRenderer.invoke('read-properties'),
     writeProperties: (data) => ipcRenderer.invoke('write-properties', data),
+    planProxies: {
+        list: () => ipcRenderer.invoke('plan-proxies:list'),
+        merge: (payload) => ipcRenderer.invoke('plan-proxies:merge', payload)
+    },
     fetchLauncherVersion: () => ipcRenderer.invoke('fetch-launcher-version'), //jagex launcher
     fetchClientVersion: () => ipcRenderer.invoke('fetch-client-version'),
     openLauncher: () => ipcRenderer.invoke('open-launcher'),
@@ -112,6 +126,7 @@ contextBridge.exposeInMainWorld('electron', {
         find: () => ipcRenderer.invoke('runelite-loader:find'),
         characters: () => ipcRenderer.invoke('runelite-loader:characters'),
         setCharacter: (accountId) => ipcRenderer.invoke('runelite-loader:set-character', accountId),
+        setProxy: (proxyId) => ipcRenderer.invoke('runelite-loader:set-proxy', proxyId),
         login: (accountId) => ipcRenderer.invoke('runelite-loader:login', accountId),
         onLaunchStatus: (func) => ipcRenderer.on('runelite-loader:launch-status', (event, data) => func(data)),
         onProgress: (func) => ipcRenderer.on('runelite-loader:progress', (event, data) => func(data))
