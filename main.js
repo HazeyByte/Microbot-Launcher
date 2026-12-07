@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, shell, nativeImage, clipboard, safeStorage, session, Tray, Menu, Notification } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const axios = require('axios');
 const https = require('https');
@@ -9,6 +10,7 @@ const { ipcMain } = require('electron');
 const AdmZip = require('adm-zip');
 const packageJson = require(path.join(__dirname, 'package.json'));
 const { spawn } = require('child_process');
+const windowSecurity = require(path.join(__dirname, 'libs', 'window-security.js'));
 const { microbotDir, openLocation } = require(path.join(
     __dirname,
     'libs',
@@ -211,12 +213,7 @@ async function createWindow() {
         title: 'Microbot Launcher',
         autoHideMenuBar: process.env.DEBUG !== 'true',
         icon: path.join(__dirname, 'images/microbot_transparent.ico'),
-        webPreferences: {
-            preload: path.join(__dirname, 'preload.js'),
-            nodeIntegration: true,
-            contextIsolation: true,
-            webviewTag: true
-        },
+        webPreferences: windowSecurity.mainWindowPreferences(path.join(__dirname, 'preload.js')),
         titleBarStyle: process.env.DEBUG !== 'true' ? 'hidden' : '',
         frame: process.env.DEBUG === 'true'
     });
@@ -265,12 +262,16 @@ const launcherUpdater = require(path.join(__dirname, 'libs', 'launcher-updater.j
     beforeInstall: () => background.allowQuit()
 });
 
+windowSecurity.guardWebContents({
+    app,
+    shell,
+    log,
+    getMainWindow: () => mainWindow,
+    appFileUrl: pathToFileURL(path.join(__dirname, 'index.html')).href
+});
+
 app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'webview') return;
-    contents.setWindowOpenHandler(({ url }) => {
-        if (/^https?:\/\//i.test(url)) shell.openExternal(url);
-        return { action: 'deny' };
-    });
     // Under reduced motion the site skips its 3D hero, which redraws every frame on the GPU the clients share.
     try {
         contents.debugger.attach();

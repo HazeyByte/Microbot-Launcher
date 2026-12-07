@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Microbot Launcher - Download, update, and manage your Microbot client easily.">
     <meta name="keywords" content="Microbot, Launcher, Download, Update, Jagex, Account, Game, Proxy">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; frame-src https://www.themicrobot.com https://dashboard.microbot.cloud; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Microbot Launcher</title>
     <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -943,11 +944,6 @@
             </ul>
         </div>
     </div>
-    <script>
-        const script = document.createElement('script');
-        script.src = `renderer.js?cache-bust=${Date.now()}`;
-        document.head.appendChild(script);
-    </script>
     <script src="profiles-screen.js"></script>
     <script src="setup-guide.js"></script>
     <script src="runelite-loader-card.js"></script>
@@ -957,6 +953,7 @@
     <script src="libs/theme-editor.js"></script>
     <script src="libs/theme-import.js"></script>
     <script src="halloween.js"></script>
+    <script src="renderer.js"></script>
 
 
 </body>
