@@ -9,6 +9,7 @@ module.exports = async function (deps) {
     let managedJavaReady = null;
     const { toProxyUri } = require(path.join(__dirname, 'login-proxy.js'));
     const { hwidAgentArgs } = require(path.join(__dirname, 'hwid-agent.js'));
+    const { PROXY_ENV, clientSupportsProxyEnv } = require(path.join(__dirname, 'launch-proxy.js'));
     const { credentialEnv, CREDENTIAL_KEYS } = require(path.join(__dirname, 'overwrite-credential-properties.js'));
     const { createAccountStore } = require(path.join(__dirname, 'account-store.js'));
     const { proxyVaultFor } = require(path.join(__dirname, 'proxy-vault.js'));
@@ -67,7 +68,8 @@ module.exports = async function (deps) {
         const commandArgs = [...memoryConfig.args, ...GC_FLAGS, '-jar', jarPath];
         commandArgs.unshift(...hwidAgentArgs({ fs, microbotDir, version, enabled: hwidSpoof }));
 
-        const err = addProxyArgs(commandArgs, proxy);
+        const proxyEnv = {};
+        const err = addProxyArgs(commandArgs, proxy, version, proxyEnv);
         if (err) return { error: err.message };
 
         if (profile) commandArgs.push(`-profile=${profile}`);
@@ -76,7 +78,7 @@ module.exports = async function (deps) {
             commandArgs.unshift('--add-opens=java.desktop/com.apple.eawt=ALL-UNNAMED');
             commandArgs.unshift('--add-opens=java.desktop/sun.awt=ALL-UNNAMED');
         }
-        return { commandArgs };
+        return { commandArgs, proxyEnv };
     }
 
     const NO_LOGIN = 'This Jagex account has no saved login. Click Add accounts and log in with Jagex again.';
@@ -91,7 +93,7 @@ module.exports = async function (deps) {
         return {
             commandArgs: built.commandArgs,
             secrets: withToken(accountSecrets(account), token),
-            env: clientEnv(token, jagexCredentials(account))
+            env: clientEnv(token, jagexCredentials(account), built.proxyEnv)
         };
     }
 
@@ -169,10 +171,14 @@ module.exports = async function (deps) {
         return account && account.accountId && account.sessionId ? account : null;
     }
 
-    function clientEnv(token, credentials) {
-        const inherited = Object.entries(process.env).filter(([key]) => !CREDENTIAL_KEYS.includes(key.toUpperCase()));
+    function clientEnv(token, credentials, extra = {}) {
+        // A MICROBOT_PROXY left in the launcher's own environment must not reach an account that chose no proxy.
+        const inherited = Object.entries(process.env).filter(
+            ([key]) => !CREDENTIAL_KEYS.includes(key.toUpperCase()) && key.toUpperCase() !== PROXY_ENV
+        );
         return {
             ...Object.fromEntries(inherited),
+            ...extra,
             ...(credentials ? credentialEnv(credentials) : {}),
             ...(token ? { [CLIENT_TOKEN_ENV]: token } : {})
         };
@@ -247,9 +253,11 @@ module.exports = async function (deps) {
      *
      * @param {string[]} commandArgs - The command arguments array.
      * @param {Object} proxy - The proxy configuration object.
+     * @param {string} version - Client version; decides whether the proxy goes in the environment instead.
+     * @param {Object} proxyEnv - Receives MICROBOT_PROXY when the client supports it (keeps the login off the process list).
      * @returns {Error|null} - Returns an error if the proxy configuration is invalid, otherwise null.
      */
-    function addProxyArgs(commandArgs, proxy) {
+    function addProxyArgs(commandArgs, proxy, version, proxyEnv) {
         if (!proxy || !proxy.proxyIp) return null;
         if (typeof proxy.proxyIp !== 'string') return null;
         if (proxy.proxyIp.trim() === '') return null;
@@ -258,7 +266,9 @@ module.exports = async function (deps) {
         }
 
         try {
-            commandArgs.push(`-proxy=${toProxyUri(proxy.proxyIp)}`);
+            const uri = toProxyUri(proxy.proxyIp);
+            if (clientSupportsProxyEnv(version)) proxyEnv[PROXY_ENV] = uri;
+            else commandArgs.push(`-proxy=${uri}`);
         } catch (err) {
             return new Error(
                 'Failed to construct new proxy URI: ' + err.message

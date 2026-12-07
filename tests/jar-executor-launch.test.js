@@ -243,7 +243,7 @@ describe('open-client launch diagnostics with real Java runtimes', () => {
         for (const secret of ['hunter2', 'abc123', 'MainAccount', 'bob@example.com', 'Zezima', ...HOMES]) {
             expect(shown.detail).not.toContain(secret);
         }
-        expect(shown.detail).toContain('-proxy=***');
+        expect(shown.detail).not.toContain('-proxy=');
         expect(shown.detail).toContain('~/.microbot');
 
         jest.resetModules();

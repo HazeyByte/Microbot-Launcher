@@ -15,6 +15,23 @@ function agentSupportsProxy(version) {
     return true;
 }
 
+// First client release that reads the proxy from the MICROBOT_PROXY environment variable.
+// shortcut: must be confirmed when the client change ships; older jars only know -proxy=.
+const FIRST_PROXY_ENV_CLIENT = '2.6.73';
+const PROXY_ENV = 'MICROBOT_PROXY';
+
+// Only plain numeric releases; custom, nightly and dev jars keep the command line.
+function clientSupportsProxyEnv(version) {
+    const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version || ''));
+    if (!match) return false;
+    const first = FIRST_PROXY_ENV_CLIENT.split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+        const part = Number(match[i + 1]);
+        if (part !== first[i]) return part > first[i];
+    }
+    return true;
+}
+
 function proxyParts(address) {
     const uri = toProxyUri(address);
     if (!uri) return null;
@@ -70,6 +87,9 @@ function writeLaunchProxy({ fs, microbotDir, address, now = Date.now() }) {
 module.exports = {
     FILE,
     agentSupportsProxy,
+    FIRST_PROXY_ENV_CLIENT,
+    PROXY_ENV,
+    clientSupportsProxyEnv,
     proxyParts,
     handoffFile,
     writeLaunchProxy
