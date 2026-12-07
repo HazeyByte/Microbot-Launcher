@@ -34,12 +34,12 @@ contextBridge.exposeInMainWorld('electron', {
     fetchLauncherVersion: () => ipcRenderer.invoke('fetch-launcher-version'), //jagex launcher
     fetchClientVersion: () => ipcRenderer.invoke('fetch-client-version'),
     openLauncher: () => ipcRenderer.invoke('open-launcher'),
-    openClient: (version, proxy, account, ramPreference, hwidSpoof) =>
+    openClient: (version, proxy, accountId, ramPreference, hwidSpoof) =>
         ipcRenderer.invoke(
             'open-client',
             version,
             proxy,
-            account,
+            accountId,
             ramPreference,
             hwidSpoof
         ),
@@ -137,10 +137,14 @@ contextBridge.exposeInMainWorld('electron', {
         open: () => ipcRenderer.invoke('session-recorder:open'),
         onStatus: (func) => ipcRenderer.on('session-recorder:status', (event, data) => func(data))
     },
-    ipcRenderer: {
-        send: (channel, data) => ipcRenderer.send(channel, data),
-        receive: (channel, func) =>
-            ipcRenderer.on(channel, (event, ...args) => func(event, ...args)),
-        invoke: (channel, data) => ipcRenderer.invoke(channel, data)
+    // Each main-to-renderer event has its own function; the callback gets the payload, never the event.
+    onProgress: (func) => ipcRenderer.on('progress', (event, data) => func(data)),
+    onLauncherUpdate: (func) => ipcRenderer.on('launcher-update', (event, data) => func(data)),
+    onAuthChanged: (func) => ipcRenderer.on('auth:changed', () => func()),
+    onDashboardReload: (func) => ipcRenderer.on('dashboard:reload', () => func()),
+    onDashboardUnavailable: (func) => ipcRenderer.on('dashboard:unavailable', () => func()),
+    launcherUpdate: {
+        install: () => ipcRenderer.invoke('launcher-update:install'),
+        download: () => ipcRenderer.invoke('launcher-update:download')
     }
 });

@@ -549,7 +549,7 @@ async function openClient() {
             const launchResult = await window.electron.openClient(
                 version,
                 proxy,
-                selectedAccount,
+                selectedAccount.accountId,
                 ramPreference,
                 hwidSpoof
             );
@@ -566,7 +566,7 @@ async function openClient() {
     }
 }
 
-window.electron.ipcRenderer.receive('progress', (event, data) => {
+window.electron.onProgress((data) => {
     if (data) {
         updateProgress(data.percent, data.status);
     }
@@ -575,7 +575,7 @@ window.electron.ipcRenderer.receive('progress', (event, data) => {
 let launcherUpdateState = null;
 let launcherUpdateVersion = '';
 
-window.electron.ipcRenderer.receive('launcher-update', (event, status) => {
+window.electron.onLauncherUpdate((status) => {
     const banner = document.getElementById('launcher-update-banner');
     if (!banner) {
         return;
@@ -615,7 +615,7 @@ document.getElementById('launcher-update-btn')?.addEventListener('click', (event
         const btn = event.currentTarget;
         launcherUpdateState = 'installing';
         btn.disabled = true;
-        window.electron.ipcRenderer.invoke('launcher-update:install').catch(() => {
+        window.electron.launcherUpdate.install().catch(() => {
             launcherUpdateState = 'ready';
             btn.disabled = false;
         });
@@ -624,7 +624,7 @@ document.getElementById('launcher-update-btn')?.addEventListener('click', (event
     } else {
         launcherUpdateState = 'downloading';
         // Failures reach the banner through the 'error' status event.
-        window.electron.ipcRenderer.invoke('launcher-update:download').catch(() => {});
+        window.electron.launcherUpdate.download().catch(() => {});
     }
 });
 
@@ -1015,7 +1015,7 @@ async function initializeLauncher() {
 
 window.addEventListener('load', async () => {
     setupAuthUI();
-    window.electron.ipcRenderer.receive('auth:changed', () => refreshAuthStatus());
+    window.electron.onAuthChanged(() => refreshAuthStatus());
     await refreshAuthStatus();
 });
 
@@ -2566,8 +2566,8 @@ function loadLandingPageWebview() {
         window.addEventListener('theme-changed', () => scrollbarPageLoaded && applyWebviewScrollbar(webview));
         embeddedPageReady = true;
         updateEmbeddedPage();
-        window.electron.ipcRenderer.receive('dashboard:reload', () => updateEmbeddedPage({ reload: true }));
-        window.electron.ipcRenderer.receive('dashboard:unavailable', () => updateEmbeddedPage({ landing: true }));
+        window.electron.onDashboardReload(() => updateEmbeddedPage({ reload: true }));
+        window.electron.onDashboardUnavailable(() => updateEmbeddedPage({ landing: true }));
         webview.addEventListener('dom-ready', () => {
             scrollbarPageLoaded = true;
             scrollbarCssKey = null; // a navigation drops the old CSS

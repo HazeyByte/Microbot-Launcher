@@ -174,7 +174,7 @@ describe('character picker on the card', () => {
         if (!characterApi) {
             ['characters', 'setCharacter', 'login', 'onLaunchStatus'].forEach((name) => delete runeliteLoader[name]);
         }
-        const window = { electron: { runeliteLoader, logError: jest.fn(), cancelAuthFlow: jest.fn(async () => true), ipcRenderer: { receive: () => {} } } };
+        const window = { electron: { runeliteLoader, logError: jest.fn(), cancelAuthFlow: jest.fn(async () => true), onAuthChanged: () => {} } };
         const context = vm.createContext({
             setTimeout: (...args) => setTimeout(...args),
             clearTimeout: (...args) => clearTimeout(...args),

@@ -475,7 +475,7 @@
         api()?.onProgress?.((data) => {
             if (busy && data?.text) render({ visible: true, state: 'working', progress: data.text, mode });
         });
-        window.electron?.ipcRenderer?.receive('auth:changed', () => refresh());
+        window.electron?.onAuthChanged?.(() => refresh());
         refresh();
     };
 

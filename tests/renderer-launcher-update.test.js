@@ -35,11 +35,16 @@ function loadRenderer({ install = jest.fn().mockResolvedValue(undefined) } = {})
         channel === 'launcher-update:install' ? install() : Promise.resolve()
     );
     const electron = {
-        ipcRenderer: {
-            invoke,
-            receive: (channel, fn) => {
-                if (channel === 'launcher-update') onStatus = fn;
-            }
+        onProgress: noop,
+        onAuthChanged: noop,
+        onDashboardReload: noop,
+        onDashboardUnavailable: noop,
+        onLauncherUpdate: (fn) => {
+            onStatus = fn;
+        },
+        launcherUpdate: {
+            install: () => invoke('launcher-update:install'),
+            download: () => invoke('launcher-update:download')
         },
         openHelpLink: jest.fn().mockResolvedValue({ success: true })
     };
@@ -56,7 +61,7 @@ function loadRenderer({ install = jest.fn().mockResolvedValue(undefined) } = {})
         sessionStorage: { getItem: () => null, setItem: noop }
     });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8'), context);
-    const send = (status) => onStatus({}, status);
+    const send = (status) => onStatus(status);
     return { elements, send, invoke, electron, button: elements['launcher-update-btn'] };
 }
 

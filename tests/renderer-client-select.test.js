@@ -73,7 +73,7 @@ describe('renderer client version select', () => {
             addEventListener: noop
         };
         const electron = {
-            ipcRenderer: { receive: noop },
+            onProgress: noop, onLauncherUpdate: noop, onAuthChanged: noop, onDashboardReload: noop, onDashboardUnavailable: noop,
             listJars: () => handlers['list-jars'](),
             listClientJars: (latest) => handlers['list-client-jars']({}, latest),
             fetchClientVersion: async () => '2.6.28',

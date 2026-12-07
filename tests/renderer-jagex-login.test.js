@@ -65,7 +65,7 @@ describe('renderer Jagex login button', () => {
             }),
             errorAlert: jest.fn(),
             logError: () => {},
-            ipcRenderer: { receive: () => {} }
+            onProgress: () => {}, onLauncherUpdate: () => {}, onAuthChanged: () => {}, onDashboardReload: () => {}, onDashboardUnavailable: () => {}
         };
         const noop = () => {};
         const context = vm.createContext({
@@ -209,7 +209,7 @@ describe('renderer proxy login info popup', () => {
             }),
             errorAlert: jest.fn(),
             logError: () => {},
-            ipcRenderer: { receive: () => {} }
+            onProgress: () => {}, onLauncherUpdate: () => {}, onAuthChanged: () => {}, onDashboardReload: () => {}, onDashboardUnavailable: () => {}
         };
         renderer = loadRenderer();
     });
@@ -299,7 +299,7 @@ describe('renderer proxy list', () => {
                 properties = data;
             }),
             logError: () => {},
-            ipcRenderer: { receive: () => {} }
+            onProgress: () => {}, onLauncherUpdate: () => {}, onAuthChanged: () => {}, onDashboardReload: () => {}, onDashboardUnavailable: () => {}
         };
         const noop = () => {};
         const context = vm.createContext({

@@ -196,7 +196,7 @@ describe('Microbot client / Microbot in RuneLite switch', () => {
                     runeliteLoader,
                     dashboard: { open: async () => ({ url: 'https://dashboard.microbot.cloud/dashboard/' }) },
                     logError: jest.fn(),
-                    ipcRenderer: { receive: (channel, fn) => channel === 'auth:changed' && (onAuthChanged = fn) }
+                    onAuthChanged: (fn) => (onAuthChanged = fn)
                 }
             },
             document: {
