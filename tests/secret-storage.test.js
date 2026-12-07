@@ -352,7 +352,9 @@ describe('secret storage', () => {
             expect(launches).toHaveLength(1);
             expect(launches[0].options.env.JX_SESSION_ID).toBe('session-zezima');
             expect(launches[0].options.env.JX_CHARACTER_ID).toBe('1001');
-            expect(launches[0].args.find((arg) => arg.startsWith('-proxy='))).toContain('bob:hunter2@10.0.0.1:1080');
+            // 9.9.9 is new enough to read the proxy from the environment, so it never reaches the command line.
+            expect(launches[0].args.some((arg) => arg.startsWith('-proxy='))).toBe(false);
+            expect(launches[0].options.env.MICROBOT_PROXY).toContain('bob:hunter2@10.0.0.1:1080');
             const dead = 'socks5://saved-0123456789ab:redacted-by-launcher@10.0.0.1:1080';
             expect(await handlers['open-client']({}, '9.9.9', { proxyIp: dead }, '1001', '')).toEqual({ error: expect.stringMatching(/no longer available/) });
             expect(launches).toHaveLength(1);

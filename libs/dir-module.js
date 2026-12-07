@@ -1,6 +1,7 @@
 const os = require('os');
 const path = require('path');
 const fsSync = require('fs');
+const { clearJarHash } = require('./jar-hashes');
 const {
     parseClientJar,
     isSafeClientVersion,
@@ -131,6 +132,7 @@ async function cleanupUnusedClientsJar(latestVersion) {
             const jarPath = path.join(microbotDir, `microbot-${version}.jar`);
             try {
                 await fs.unlink(jarPath);
+                clearJarHash({ fs: fsSync, microbotDir, name: path.basename(jarPath) });
                 delete ttlData[version];
                 downloaded.delete(version);
                 downloadedChanged = true;
@@ -138,6 +140,7 @@ async function cleanupUnusedClientsJar(latestVersion) {
             } catch (err) {
                 if (err.code === 'ENOENT') {
                     // File already gone: drop TTL entry and continue.
+                    clearJarHash({ fs: fsSync, microbotDir, name: path.basename(jarPath) });
                     delete ttlData[version];
                     downloaded.delete(version);
                     downloadedChanged = true;

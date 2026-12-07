@@ -10,6 +10,7 @@ module.exports = async function (deps) {
     const { toProxyUri } = require(path.join(__dirname, 'login-proxy.js'));
     const { hwidAgentArgs } = require(path.join(__dirname, 'hwid-agent.js'));
     const { PROXY_ENV, clientSupportsProxyEnv } = require(path.join(__dirname, 'launch-proxy.js'));
+    const { verifyJars, jarsInArgs } = require(path.join(__dirname, 'jar-hashes.js'));
     const { credentialEnv, CREDENTIAL_KEYS } = require(path.join(__dirname, 'overwrite-credential-properties.js'));
     const { createAccountStore } = require(path.join(__dirname, 'account-store.js'));
     const { proxyVaultFor } = require(path.join(__dirname, 'proxy-vault.js'));
@@ -532,8 +533,16 @@ module.exports = async function (deps) {
             log.info(`${javaRuntime.describeRuntime(runtime)} cannot use ZGC; launching without ZGC flags.`);
         }
         const executable = javaRuntime.launcherExecutable(runtime, process.platform, fs.existsSync);
-        log.info('Java runtime is compatible, running the JAR...');
-        executeJar(executable, launchArgs, runtime, launch);
+        verifyJars({ fs, microbotDir, log, files: jarsInArgs(launchArgs) })
+            .then((checked) => {
+                if (checked.problem) {
+                    reportProblem(launch, checked.problem);
+                    return;
+                }
+                log.info('Java runtime is compatible, running the JAR...');
+                executeJar(executable, launchArgs, runtime, launch);
+            })
+            .catch((error) => reportProblem(launch, javaRuntime.classifyLaunchFailure({ error })));
     }
 
     function obtainManagedJava(progress) {

@@ -1,5 +1,6 @@
 const path = require('path');
 const { isSafeClientVersion } = require('./client-jars.js');
+const { recordJarHash } = require('./jar-hashes.js');
 
 const hwidAgentFile = 'hwid-agent-<version>.jar';
 const HWID_SPOOF_PROPERTY = 'hwid_spoof';
@@ -22,6 +23,7 @@ async function ensureHwidAgentJar({ axios, fs, log, microbotDir, filestorage, ve
         if (!isZip(data)) throw new Error('downloaded file is not a jar');
         fs.writeFileSync(partialPath, data);
         fs.renameSync(partialPath, jarPath);
+        await recordJarHash({ fs, microbotDir, file: jarPath });
         log.info(`Downloaded HWID agent ${candidate}`);
         return jarPath;
     } catch (error) {

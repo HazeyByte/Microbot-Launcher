@@ -38,6 +38,7 @@ module.exports = async function (deps) {
         parseClientJar
     } = require(path.join(projectDir, 'libs', 'client-jars.js'));
     const { ensureHwidAgentJar } = require(path.join(projectDir, 'libs', 'hwid-agent.js'));
+    const { recordJarHash, clearJarHash } = require(path.join(projectDir, 'libs', 'jar-hashes.js'));
     const { prepareNightly, nightlyStatus, isCompleteJar } = require(path.join(
         projectDir,
         'libs',
@@ -244,6 +245,11 @@ module.exports = async function (deps) {
             const filePath = path.join(microbotDir, `microbot-${version}.jar`);
             fs.writeFileSync(filePath, response.data);
             try {
+                await recordJarHash({ fs, microbotDir, file: filePath });
+            } catch (hashError) {
+                log.error(`Failed to record the checksum of client ${version}: ${hashError.message}`);
+            }
+            try {
                 markClientDownloaded(fs, microbotDir, version);
             } catch (markError) {
                 log.error(`Failed to record downloaded client ${version}: ${markError.message}`);
@@ -326,7 +332,10 @@ module.exports = async function (deps) {
                     log.warn(`HWID agent ensure failed (${version}): ${error.message}`)
                 );
             }
-            return fs.existsSync(filePath);
+            const exists = fs.existsSync(filePath);
+            // A jar that is gone must not leave its checksum behind for the next download to fail against.
+            if (!exists) clearJarHash({ fs, microbotDir, name: path.basename(filePath) });
+            return exists;
         } catch (error) {
             log.error(`Error checking if client exists: ${error}`);
             return { error: error.message };
@@ -444,6 +453,7 @@ module.exports = async function (deps) {
         }
         try {
             fs.rmSync(filePath);
+            clearJarHash({ fs, microbotDir, name: entry.file });
             log.info(`Removed custom client ${entry.file}`);
             return { success: true, version, file: entry.file };
         } catch (error) {

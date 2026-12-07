@@ -53,7 +53,7 @@ describe('ensureHwidAgentJar', () => {
             expect.objectContaining({ url: `${FILESTORAGE}/releases/microbot/stable/hwid-agent-${VERSION}.jar` })
         );
         expect(fs.readFileSync(result)).toEqual(jar);
-        expect(fs.readdirSync(microbotDir)).toEqual([`hwid-agent-${VERSION}.jar`]);
+        expect(fs.readdirSync(microbotDir).sort()).toEqual([`hwid-agent-${VERSION}.jar`, 'jar-hashes.json']);
         expect(log.info).toHaveBeenCalled();
     });
 

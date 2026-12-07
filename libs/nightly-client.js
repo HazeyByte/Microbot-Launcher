@@ -1,6 +1,7 @@
 const path = require('path');
 const { pipeline } = require('stream/promises');
 const { isSafeClientVersion } = require('./client-jars.js');
+const { recordJarHash, clearJarHash } = require('./jar-hashes.js');
 
 const NIGHTLY_INFO_FILE = 'nightly.json';
 const NIGHTLY_PATH = '/releases/microbot/nightly/libs/';
@@ -241,6 +242,7 @@ function sweepOldBuilds(fs, log, microbotDir, keepBuild) {
         if (!NIGHTLY_FILE.test(file) || keep.has(file)) continue;
         try {
             fs.rmSync(path.join(microbotDir, file), { force: true });
+            clearJarHash({ fs, microbotDir, name: file });
         } catch (error) {
             log.info(`Old nightly file ${file} is still in use: ${error.message}`);
         }
@@ -258,6 +260,15 @@ function installFile(fs, partial, target) {
     } catch (error) {
         fs.rmSync(partial, { force: true });
         throw nightlyError(MESSAGES.disk, error);
+    }
+}
+
+async function installAndRecord(fs, microbotDir, partial, target, log) {
+    installFile(fs, partial, target);
+    try {
+        await recordJarHash({ fs, microbotDir, file: target });
+    } catch (error) {
+        log.warn(`Could not record the checksum of ${path.basename(target)}: ${error.message}`);
     }
 }
 
@@ -304,8 +315,8 @@ async function prepareNightly({ axios, fs, log, microbotDir, filestorage, progre
             progress(92, 'Downloading the nightly build...');
             await downloadToFile({ axios, fs, url: remote.agentUrl, partial: agentPart, timeouts });
         }
-        if (!sameBuild) installFile(fs, jarPart, path.join(microbotDir, clientJarName(identity.build)));
-        if (remote.hasAgent) installFile(fs, agentPart, path.join(microbotDir, agentJarName(identity.build)));
+        if (!sameBuild) await installAndRecord(fs, microbotDir, jarPart, path.join(microbotDir, clientJarName(identity.build)), log);
+        if (remote.hasAgent) await installAndRecord(fs, microbotDir, agentPart, path.join(microbotDir, agentJarName(identity.build)), log);
     } catch (error) {
         fs.rmSync(jarPart, { force: true });
         fs.rmSync(agentPart, { force: true });
