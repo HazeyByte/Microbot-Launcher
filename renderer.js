@@ -2300,6 +2300,7 @@ async function initUI(properties) {
 
     await setupRamInput();
     await setupHwidSpoofInput();
+    await setupStockJavaInput();
     setupAccountDashboardSwitch();
     await setupProxyInput();
 
@@ -2780,6 +2781,32 @@ async function setupHwidSpoofInput() {
     checkbox.addEventListener('change', async () => {
         const latestProperties = await window.electron.readProperties();
         latestProperties['hwid_spoof'] = checkbox.checked ? 'true' : 'false';
+        await window.electron.writeProperties(latestProperties);
+    });
+}
+
+// On unless saved as 'false'. While on, the client RAM choice is not used, so the selector says so.
+function showStockJavaState(on) {
+    const ramSelect = document.getElementById('client-ram');
+    if (!ramSelect) return;
+    ramSelect.disabled = on;
+    ramSelect.title = on ? "Not used while Use RuneLite's Java settings is on." : '';
+}
+
+async function setupStockJavaInput() {
+    const checkbox = document.getElementById('stock-java');
+    if (!checkbox) {
+        return;
+    }
+
+    const properties = await window.electron.readProperties();
+    checkbox.checked = properties['stock_java_settings'] !== 'false';
+    showStockJavaState(checkbox.checked);
+
+    checkbox.addEventListener('change', async () => {
+        showStockJavaState(checkbox.checked);
+        const latestProperties = await window.electron.readProperties();
+        latestProperties['stock_java_settings'] = checkbox.checked ? 'true' : 'false';
         await window.electron.writeProperties(latestProperties);
     });
 }

@@ -11,6 +11,7 @@ module.exports = async function (deps) {
     const { hwidAgentArgs } = require(path.join(__dirname, 'hwid-agent.js'));
     const { PROXY_ENV, clientSupportsProxyEnv } = require(path.join(__dirname, 'launch-proxy.js'));
     const { verifyJars, jarsInArgs } = require(path.join(__dirname, 'jar-hashes.js'));
+    const { STOCK_JVM_ARGS, useStockJavaSettings } = require(path.join(__dirname, 'jvm-settings.js'));
     const { credentialEnv, CREDENTIAL_KEYS } = require(path.join(__dirname, 'overwrite-credential-properties.js'));
     const { createAccountStore } = require(path.join(__dirname, 'account-store.js'));
     const { proxyVaultFor } = require(path.join(__dirname, 'proxy-vault.js'));
@@ -62,11 +63,18 @@ module.exports = async function (deps) {
 
     function buildCommandArgs({ version, proxy, ramPreference, hwidSpoof, profile }) {
         const jarPath = path.join(microbotDir, `microbot-${version}.jar`);
-        const memoryConfig = selectMemoryArgs(ramPreference);
-        log.info(
-            `Launching client with ${memoryConfig.source} memory settings: ${memoryConfig.args.join(' ')}`
-        );
-        const commandArgs = [...memoryConfig.args, ...GC_FLAGS, '-jar', jarPath];
+        let jvmArgs;
+        if (useStockJavaSettings({ fs, microbotDir })) {
+            log.info(`Launching client with RuneLite's Java settings: ${STOCK_JVM_ARGS.join(' ')}`);
+            jvmArgs = [...STOCK_JVM_ARGS];
+        } else {
+            const memoryConfig = selectMemoryArgs(ramPreference);
+            log.info(
+                `Launching client with ${memoryConfig.source} memory settings: ${memoryConfig.args.join(' ')}`
+            );
+            jvmArgs = [...memoryConfig.args, ...GC_FLAGS];
+        }
+        const commandArgs = [...jvmArgs, '-jar', jarPath];
         commandArgs.unshift(...hwidAgentArgs({ fs, microbotDir, version, enabled: hwidSpoof }));
 
         const proxyEnv = {};

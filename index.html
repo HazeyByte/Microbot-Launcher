@@ -890,6 +890,16 @@
                         <option value="6g">6 GB</option>
                         <option value="8g">8 GB</option>
                     </select>
+                    <div id="stock-java-row">
+                        <label for="stock-java">Use RuneLite's Java settings</label>
+                        <label class="hwid-spoof-toggle" for="stock-java"
+                            title="Starts clients with the same Java memory and tuning options as the official RuneLite launcher. Turn off to use Microbot's low-memory settings and your RAM limit.">
+                            <span class="hwid-spoof-state" aria-hidden="true"></span>
+                            <input id="stock-java" class="hwid-spoof-input" type="checkbox" role="switch" aria-describedby="stock-java-help" />
+                            <span class="hwid-spoof-switch" aria-hidden="true"></span>
+                        </label>
+                        <span id="stock-java-help" class="account-hint">Starts clients with the same Java memory and tuning options as the official RuneLite launcher. Turn off to use Microbot's low-memory settings and your RAM limit.</span>
+                    </div>
                     <div id="hwid-spoof-row">
                         <label for="hwid-spoof">Spoof hardware IDs</label>
                         <label class="hwid-spoof-toggle" for="hwid-spoof"

@@ -80,6 +80,11 @@ function saveAccounts(accounts) {
     fs.writeFileSync(path.join(microbotDir, 'accounts.json'), JSON.stringify(accounts));
 }
 
+// These tests check Microbot's own memory and GC flags, which the default (RuneLite's settings) leaves out.
+function useMicrobotJavaSettings() {
+    fs.writeFileSync(path.join(microbotDir, 'resource_versions.json'), JSON.stringify({ stock_java_settings: 'false' }));
+}
+
 function useJava(major) {
     process.env.PATH = `${path.join(JDKS[major], 'bin')}${path.delimiter}/usr/bin${path.delimiter}/bin`;
 }
@@ -112,6 +117,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    fs.rmSync(path.join(microbotDir, 'resource_versions.json'), { force: true });
     process.env.PATH = originalPath;
     if (originalMode === undefined) delete process.env.M07_MODE;
     else process.env.M07_MODE = originalMode;
@@ -281,6 +287,7 @@ describe('open-client launch diagnostics with real Java runtimes', () => {
 
     test('an unparseable Java version warns and still launches', async () => {
         const harness = fakeRuntimeHarness('    java.vendor = Mystery\n    sun.arch.data.model = 64\nmystery version "banana"\n');
+        useMicrobotJavaSettings();
         await launch(harness, { ram: '1g' });
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(harness.deps.dialog.showMessageBox).not.toHaveBeenCalled();
@@ -293,6 +300,7 @@ describe('open-client launch diagnostics with real Java runtimes', () => {
         const harness = fakeRuntimeHarness(
             fs.readFileSync(path.join(__dirname, '__fixtures__', 'java-probe', 'synthetic-windows-temurin-17-x86.txt'), 'utf8')
         );
+        useMicrobotJavaSettings();
         await launch(harness, { ram: '512m' });
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(harness.deps.dialog.showMessageBox).not.toHaveBeenCalled();
