@@ -60,12 +60,15 @@ function clearJarHash({ fs, microbotDir, name }) {
     } catch (_) {}
 }
 
+// Files the launcher downloads itself. Any other jar may be replaced by hand (dev builds, custom jars).
+const LAUNCHER_DOWNLOADED = [/^microbot-\d+\.\d+\.\d+\.jar$/, /^microbot-nightly-.+\.jar$/, /^hwid-agent-.+\.jar$/];
+
 function mismatchProblem(name) {
     return {
         kind: 'jar-changed',
         title: 'Client File Changed',
         message: `${name} is not the file the launcher downloaded, so it was not started.`,
-        recovery: `Delete ${name} from your .microbot folder and start again. The launcher downloads it again. If you replaced the file on purpose, delete jar-hashes.json from the same folder instead.`
+        recovery: `Delete ${name} from your .microbot folder and start again. The launcher downloads it again.`
     };
 }
 
@@ -86,6 +89,13 @@ async function verifyJars({ fs, microbotDir, log, files }) {
             try {
                 setHash(fs, microbotDir, name, actual);
                 log.info(`Recorded the first-use checksum for ${name}.`);
+            } catch (error) {
+                log.warn(`Could not record the checksum for ${name}: ${error.message}`);
+            }
+        } else if (recorded !== actual && !LAUNCHER_DOWNLOADED.some((pattern) => pattern.test(name))) {
+            try {
+                setHash(fs, microbotDir, name, actual);
+                log.warn(`${name} changed since it was last started; treating it as replaced by hand and recording the new checksum.`);
             } catch (error) {
                 log.warn(`Could not record the checksum for ${name}: ${error.message}`);
             }

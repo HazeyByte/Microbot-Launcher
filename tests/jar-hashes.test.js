@@ -60,6 +60,27 @@ describe('jars are checked right before they start', () => {
         expect(hashes()[CLIENT]).toBe(sha('client one'));
     });
 
+    test('a dev jar replaced by hand is re-recorded with one warning and launches', async () => {
+        const dev = 'microbot-2.6.72-combined40.jar';
+        const file = path.join(harness.microbotDir, dev);
+        harness.write(dev, 'dev one');
+        await recordJarHash({ fs, microbotDir: harness.microbotDir, file });
+        harness.write(dev, 'dev two');
+        const launchDev = async () => {
+            const count = harness.launches.length;
+            await harness.open('2.6.72-combined40');
+            await waitFor(() => harness.launches.length > count);
+            return harness.launches.length > count;
+        };
+        expect(await launchDev()).toBe(true);
+        const warnings = () => harness.log.warn.mock.calls.filter(([line]) => line.includes(dev));
+        expect(warnings()).toHaveLength(1);
+        expect(JSON.stringify(warnings())).not.toContain(sha('dev two'));
+        expect(hashes()[dev]).toBe(sha('dev two'));
+        expect(await launchDev()).toBe(true);
+        expect(warnings()).toHaveLength(1);
+    });
+
     test('a changed hwid agent is refused even when the client matches', async () => {
         harness.write(CLIENT, 'client one');
         harness.write(AGENT, 'agent one');
