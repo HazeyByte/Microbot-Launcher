@@ -5,7 +5,7 @@ const { createSecretFile } = require('./secret-file.js');
 const { parseProxyEndpoint } = require('./proxy-choices.js');
 
 const FILE = 'proxies.enc';
-const PLACEHOLDER = /^socks5:\/\/saved-([0-9a-f]{12}):hidden@/;
+const PLACEHOLDER = /^socks5:\/\/saved-([0-9a-f]{12}):redacted-by-launcher@/;
 const vaults = new WeakMap();
 
 function hasCredentials(address) {
@@ -24,18 +24,32 @@ function createProxyVault({ fs = nodeFs, microbotDir, safeStorage, log = console
     let loaded = false;
     let saved = true;
 
-    const load = () => {
-        if (loaded) return;
-        loaded = true;
+    let loadFailed = false;
+
+    // Adds what is on disk to memory (memory wins). A file that cannot be read marks the vault unsafe to write.
+    const merge = () => {
         try {
-            Object.entries(secret.read(file) || {}).forEach(([id, address]) => entries.set(id, address));
+            Object.entries(secret.read(file) || {}).forEach(([id, address]) => {
+                if (!entries.has(id)) entries.set(id, address);
+            });
+            loadFailed = false;
         } catch (error) {
+            loadFailed = true;
             log.warn(`Could not read the saved proxy logins: ${error?.message || error}`);
         }
     };
 
+    const load = () => {
+        if (loaded) return;
+        loaded = true;
+        merge();
+    };
+
+    // Re-reads the file first so another launcher process's entries are not overwritten.
     const persist = () => {
         if (saved) return true;
+        merge();
+        if (loadFailed) return false;
         try {
             secret.write(file, Object.fromEntries(entries));
             saved = true;
@@ -51,7 +65,9 @@ function createProxyVault({ fs = nodeFs, microbotDir, safeStorage, log = console
     const resolve = (address) => {
         if (!isPlaceholder(address)) return address;
         load();
-        const found = entries.get(PLACEHOLDER.exec(address.trim())[1]);
+        const id = PLACEHOLDER.exec(address.trim())[1];
+        if (!entries.has(id)) merge();
+        const found = entries.get(id);
         if (!found) throw new Error('That saved proxy login is no longer available. Add the proxy again.');
         return found;
     };
@@ -68,7 +84,7 @@ function createProxyVault({ fs = nodeFs, microbotDir, safeStorage, log = console
             entries.set(id, value);
             saved = false;
         }
-        return `socks5://saved-${id}:hidden@${endpoint.host}:${endpoint.port}`;
+        return `socks5://saved-${id}:redacted-by-launcher@${endpoint.host}:${endpoint.port}`;
     };
 
     const mapProperties = (properties, convert) => {
@@ -83,11 +99,12 @@ function createProxyVault({ fs = nodeFs, microbotDir, safeStorage, log = console
         return next;
     };
 
-    const safe = (convert) => (address) => {
+    const canResolve = (address) => {
         try {
-            return convert(address);
+            resolve(address);
+            return true;
         } catch (error) {
-            return '';
+            return false;
         }
     };
 
@@ -99,14 +116,11 @@ function createProxyVault({ fs = nodeFs, microbotDir, safeStorage, log = console
         // For the renderer: never a login. Works without encryption too (placeholders live in memory).
         forRenderer: (properties) => mapProperties(properties, redact),
         // For main-process readers: full addresses; saved proxies whose login was lost are dropped.
-        resolved: (properties) => {
-            const next = mapProperties(properties, safe(resolve));
-            if (Array.isArray(next?.proxies)) next.proxies = next.proxies.filter((entry) => entry?.address !== '');
-            return next;
-        },
+        // A placeholder whose login is gone stays a placeholder: launching with it is refused, never run direct.
+        resolved: (properties) => mapProperties(properties, (address) => (canResolve(address) ? resolve(address) : address)),
         // For the file: placeholders when the logins could be stored encrypted, else the full text.
         forFile: (properties) => {
-            const full = mapProperties(properties, safe(resolve));
+            const full = mapProperties(properties, (address) => (canResolve(address) ? resolve(address) : address));
             if (!secret.available()) return full;
             const hidden = mapProperties(full, redact);
             return persist() ? hidden : full;

@@ -124,24 +124,24 @@ module.exports = function setupRuneliteCharacters(deps) {
     const savedProxies = () => proxyChoices.savedProxies(readProperties(), rawAccounts());
 
     // launcher-settings.json keeps a placeholder for a proxy with a login, never the login itself.
-    const resolveSetting = (address) => {
-        try {
-            return proxyVault.resolve(address);
-        } catch (error) {
-            return '';
-        }
-    };
-
-    const chosenAddress = (settings, accounts) => {
+    // A chosen proxy whose login is gone throws: the caller must refuse to start, never go direct.
+    const chosenAddress = (settings, accounts, { strict = false } = {}) => {
         const chosen = settings[PROXY_KEY];
-        if (typeof chosen === 'string') return resolveSetting(chosen.trim());
+        if (typeof chosen === 'string') {
+            try {
+                return proxyVault.resolve(chosen.trim());
+            } catch (error) {
+                if (strict) throw error;
+                return '';
+            }
+        }
         const saved = settings[CHARACTER_KEY];
         const account = typeof saved === 'string' ? find(accounts, saved) : null;
         return account && typeof account.proxyIp === 'string' ? account.proxyIp.trim() : '';
     };
 
     const proxyAddress = () => {
-        const address = chosenAddress(readSettings() || {}, readAccounts());
+        const address = chosenAddress(readSettings() || {}, readAccounts(), { strict: true });
         return address && parseProxyEndpoint(address) ? address : '';
     };
 

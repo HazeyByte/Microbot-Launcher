@@ -35,46 +35,107 @@ function createAccountStore({ fs = nodeFs, microbotDir, safeStorage, log = conso
         }
     };
 
+    const LOCKED =
+        'Your Jagex accounts are stored encrypted, but secure storage is not available right now. Nothing was changed. Unlock your keychain or restart the launcher, then try again.';
+
+    const removePlain = () => {
+        try {
+            fs.unlinkSync(plainPath);
+            return true;
+        } catch (error) {
+            if (error?.code === 'ENOENT') return true;
+            warn(`Could not remove the old plaintext accounts file (${error?.code || 'error'}); it will be retried.`);
+            return false;
+        }
+    };
+
+    // Writes the list encrypted, checks it reads back equal, then drops the plaintext file.
+    const encryptAll = (accounts) => {
+        secret.write(encryptedPath, accounts);
+        if (JSON.stringify(secret.read(encryptedPath)) !== JSON.stringify(accounts)) {
+            throw new Error('encrypted copy did not read back equal');
+        }
+        removePlain();
+    };
+
     const migrate = (accounts) => {
         try {
-            secret.write(encryptedPath, accounts);
-            if (JSON.stringify(secret.read(encryptedPath)) !== JSON.stringify(accounts)) {
-                throw new Error('encrypted copy did not read back equal');
-            }
+            encryptAll(accounts);
+            log.info('Jagex accounts are now stored encrypted.');
         } catch (error) {
             try {
                 fs.rmSync(encryptedPath, { force: true });
             } catch (_) {}
             warn(`Could not encrypt the Jagex accounts, keeping the existing file: ${error?.message || error}`);
-            return;
         }
-        fs.unlinkSync(plainPath);
-        log.info('Jagex accounts are now stored encrypted.');
+    };
+
+    // Encrypted copy wins on a clash; accounts only the plaintext file has are kept.
+    const mergeById = (encrypted, plain) => {
+        const known = new Set(encrypted.map((account) => account?.accountId));
+        return [...encrypted, ...plain.filter((account) => !known.has(account?.accountId))];
     };
 
     // null when there are no accounts yet. Throws when a file exists but cannot be read.
     const read = () => {
+        const hasEncrypted = fs.existsSync(encryptedPath);
         if (!secret.available()) {
+            if (hasEncrypted) throw new Error(LOCKED);
             if (!warned && fs.existsSync(plainPath)) {
                 warned = true;
                 warn('Secure storage is unavailable; Jagex accounts stay in the plaintext file.');
             }
             return readPlain();
         }
-        if (fs.existsSync(encryptedPath)) return secret.read(encryptedPath);
+        if (hasEncrypted) {
+            const accounts = secret.read(encryptedPath);
+            let plain = null;
+            try {
+                plain = readPlain();
+            } catch (error) {
+                return accounts;
+            }
+            if (!plain) return accounts;
+            const merged = mergeById(accounts, plain);
+            try {
+                encryptAll(merged);
+            } catch (error) {
+                warn(`Could not merge the old plaintext accounts: ${error?.message || error}`);
+                return merged;
+            }
+            return merged;
+        }
         const accounts = readPlain();
         if (accounts) migrate(accounts);
         return accounts;
     };
 
     const write = (accounts) => {
-        if (!secret.available()) return writePlain(accounts);
+        if (!secret.available()) {
+            if (fs.existsSync(encryptedPath)) throw new Error(LOCKED);
+            return writePlain(accounts);
+        }
         secret.write(encryptedPath, accounts);
-        if (fs.existsSync(plainPath)) fs.unlinkSync(plainPath);
+        if (fs.existsSync(plainPath)) removePlain();
     };
 
+    // An encrypted file that cannot be decrypted is set aside as accounts.enc.bad, not deleted.
     const remove = () => {
-        fs.rmSync(encryptedPath, { force: true });
+        if (fs.existsSync(encryptedPath)) {
+            if (!secret.available()) throw new Error(LOCKED);
+            let readable = true;
+            try {
+                secret.read(encryptedPath);
+            } catch (error) {
+                readable = false;
+            }
+            if (readable) {
+                fs.rmSync(encryptedPath, { force: true });
+            } else {
+                fs.rmSync(`${encryptedPath}.bad`, { force: true });
+                fs.renameSync(encryptedPath, `${encryptedPath}.bad`);
+            }
+        }
         fs.rmSync(plainPath, { force: true });
     };
 

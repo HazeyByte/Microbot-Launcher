@@ -121,6 +121,51 @@ describe('secret storage', () => {
             expect(good.read()).toEqual(ACCOUNTS);
         });
 
+        test('encrypted accounts are never hidden or overwritten while encryption is unavailable', () => {
+            store().write(ACCOUNTS);
+            const locked = store(fakeStorage({ isEncryptionAvailable: () => false }));
+            expect(() => locked.read()).toThrow(/secure storage is not available/i);
+            expect(() => locked.write([{ accountId: '9' }])).toThrow(/secure storage is not available/i);
+            expect(() => locked.remove()).toThrow(/secure storage is not available/i);
+            expect(fs.existsSync(plain())).toBe(false);
+            expect(store().read()).toEqual(ACCOUNTS);
+        });
+
+        test('both files present: merged by accountId, encrypted copy wins, plaintext removed', () => {
+            store().write([{ ...ACCOUNTS[0], displayName: 'Encrypted' }]);
+            fs.writeFileSync(plain(), JSON.stringify([{ ...ACCOUNTS[0], displayName: 'Plain' }, ACCOUNTS[1]]));
+            const merged = store().read();
+            expect(merged.map((a) => `${a.accountId}:${a.displayName}`)).toEqual(['1001:Encrypted', '1002:Lynx']);
+            expect(fs.existsSync(plain())).toBe(false);
+            expect(store().read()).toEqual(merged);
+        });
+
+        test('a plaintext file that cannot be removed still returns the accounts', () => {
+            seedPlain();
+            const log = makeLog();
+            const stuck = { ...fs, unlinkSync: () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } };
+            const result = createAccountStore({ fs: stuck, microbotDir: dir, safeStorage: fakeStorage(), log }).read();
+            expect(result).toEqual(ACCOUNTS);
+            expect(fs.existsSync(enc())).toBe(true);
+            expect(log.warn).toHaveBeenCalledTimes(1);
+            expect(allLogged(log)).not.toContain('session-');
+            expect(store().read()).toEqual(ACCOUNTS);
+            expect(fs.existsSync(plain())).toBe(false);
+        });
+
+        test('remove sets an undecryptable file aside and deletes a readable one', () => {
+            store().write(ACCOUNTS);
+            fs.writeFileSync(enc(), 'not encrypted data');
+            fs.writeFileSync(`${enc()}.bad`, 'older');
+            store().remove();
+            expect(fs.existsSync(enc())).toBe(false);
+            expect(fs.readFileSync(`${enc()}.bad`, 'utf8')).toBe('not encrypted data');
+            store().write(ACCOUNTS);
+            store().remove();
+            expect(fs.existsSync(enc())).toBe(false);
+            expect(fs.readFileSync(`${enc()}.bad`, 'utf8')).toBe('not encrypted data');
+        });
+
         test('without encryption the plaintext file keeps working and nothing is lost', () => {
             seedPlain();
             const log = makeLog();
@@ -175,9 +220,41 @@ describe('secret storage', () => {
         test('a placeholder hides the login and resolves back to it, also in a later vault', () => {
             const first = vaultAt();
             const placeholder = first.forFile({ proxyip: FULL }).proxyip;
-            expect(placeholder).toMatch(/^socks5:\/\/saved-[0-9a-f]{12}:hidden@10\.0\.0\.9:1080$/);
+            expect(placeholder).toMatch(/^socks5:\/\/saved-[0-9a-f]{12}:redacted-by-launcher@10\.0\.0\.9:1080$/);
             expect(placeholder).not.toContain('s3cret');
             expect(vaultAt().resolve(placeholder)).toBe(FULL);
+        });
+
+        test('two vaults on one file each keep the other\'s entries', () => {
+            const one = vaultAt();
+            const two = vaultAt();
+            const a = one.forFile({ proxyip: FULL }).proxyip;
+            const b = two.forFile({ proxyip: '10.0.0.8:1080:carol:pw2' }).proxyip;
+            const fresh = vaultAt();
+            expect(fresh.resolve(a)).toBe(FULL);
+            expect(fresh.resolve(b)).toBe('10.0.0.8:1080:carol:pw2');
+            expect(one.resolve(b)).toBe('10.0.0.8:1080:carol:pw2');
+        });
+
+        test('an unreadable vault file is never overwritten', () => {
+            fs.writeFileSync(path.join(dir, 'proxies.enc'), 'garbage');
+            const vault = vaultAt();
+            const written = vault.forFile({ proxyip: FULL });
+            expect(written.proxyip).toBe(FULL);
+            expect(fs.readFileSync(path.join(dir, 'proxies.enc'), 'utf8')).toBe('garbage');
+        });
+
+        test('a username that looks like an old placeholder is an ordinary proxy', () => {
+            const lookalike = 'socks5://saved-0123456789ab:hidden@10.0.0.7:1080';
+            const vault = vaultAt();
+            expect(vault.resolve(lookalike)).toBe(lookalike);
+            const hidden = vault.forFile({ proxyip: lookalike }).proxyip;
+            expect(hidden).not.toBe(lookalike);
+            expect(vault.resolve(hidden)).toBe(lookalike);
+        });
+
+        test('a placeholder whose login is gone is refused, not passed on', () => {
+            expect(() => vaultAt().resolve('socks5://saved-0123456789ab:redacted-by-launcher@10.0.0.7:1080')).toThrow(/no longer available/);
         });
 
         test('a proxy without a login is left as it is', () => {
@@ -276,6 +353,9 @@ describe('secret storage', () => {
             expect(launches[0].options.env.JX_SESSION_ID).toBe('session-zezima');
             expect(launches[0].options.env.JX_CHARACTER_ID).toBe('1001');
             expect(launches[0].args.find((arg) => arg.startsWith('-proxy='))).toContain('bob:hunter2@10.0.0.1:1080');
+            const dead = 'socks5://saved-0123456789ab:redacted-by-launcher@10.0.0.1:1080';
+            expect(await handlers['open-client']({}, '9.9.9', { proxyIp: dead }, '1001', '')).toEqual({ error: expect.stringMatching(/no longer available/) });
+            expect(launches).toHaveLength(1);
             expect(await handlers['open-client']({}, '9.9.9', null, 'nobody', '')).toEqual({ error: expect.stringMatching(/no longer saved/) });
             expect(await handlers['open-client']({}, '9.9.9', null, { accountId: '1001', sessionId: 'forged' }, '')).toEqual({ error: expect.stringMatching(/no longer saved/) });
         });

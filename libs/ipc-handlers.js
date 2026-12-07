@@ -93,7 +93,6 @@ module.exports = async function (deps) {
             { fs, path, homeDir: require('os').homedir(), settingsFile: path.join(microbotDir, 'launcher-settings.json'), log },
             account
         );
-    await overwriteCredentialsHandler({ ...deps, launchQueue });
     const accountLoaderHandler = require(path.join(
         projectDir,
         'libs',

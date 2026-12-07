@@ -826,6 +826,26 @@ describe('runelite-loader', () => {
             expect(fs.existsSync(file)).toBe(false);
         });
 
+        test('a chosen proxy whose saved login is gone refuses to start RuneLite instead of going direct', async () => {
+            fs.mkdirSync(path.dirname(agentJar), { recursive: true });
+            fs.writeFileSync(agentJar, JAR);
+            fs.writeFileSync(path.join(dir, 'resource_versions.json'), JSON.stringify({}));
+            fs.writeFileSync(settingsFile, JSON.stringify({ runeliteCharacter: null, runeliteProxy: 'socks5://saved-0123456789ab:redacted-by-launcher@203.0.113.7:1080' }));
+            const handOff = path.join(dir, 'loader', 'launch-proxy.json');
+            fs.mkdirSync(path.dirname(handOff), { recursive: true });
+            fs.writeFileSync(handOff, '{"host":"old"}');
+            const { launchSpawn } = launchable();
+            const spec = { command: '/snap/bin/runelite', args: [], source: 'snap', label: '/snap/bin/runelite' };
+            const { ipcMain, loader } = setup({ spawn: launchSpawn, finder: { find: () => spec, fromPath: () => null } });
+
+            expect(await loader.state()).toMatchObject({ state: 'added', proxies: true });
+            const result = await ipcMain.invoke('runelite-loader:open');
+            expect(result.ok).toBe(false);
+            expect(result.error).toMatch(/no longer available/);
+            expect(launchSpawn.mock.calls.some(([command]) => command === spec.command)).toBe(false);
+            expect(fs.readFileSync(handOff, 'utf8')).toBe('{"host":"old"}');
+        });
+
         test('only admins see the proxy choice, and a saved choice is not handed over for anyone else', async () => {
             fs.mkdirSync(path.dirname(agentJar), { recursive: true });
             fs.writeFileSync(agentJar, JAR);

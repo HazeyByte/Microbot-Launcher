@@ -103,25 +103,8 @@ function removeCredentialProperties({ fs, path, homeDir }) {
     fs.rmSync(credentialFile(path, homeDir), { force: true });
 }
 
-module.exports = async function (deps) {
-    const { fs, path, ipcMain, log, launchQueue, microbotDir } = deps;
-    const settingsFile = microbotDir ? path.join(microbotDir, 'launcher-settings.json') : null;
-
-    ipcMain.handle(
-        'overwrite-credential-properties',
-        async (event, character) => {
-            try {
-                const write = () => writeCredentialProperties({ fs, path, homeDir: require('os').homedir(), settingsFile, log }, character);
-                await (launchQueue ? launchQueue.run(write) : write());
-                log.info('credentials.properties file updated successfully.');
-                return { success: 'Succesfull' };
-            } catch (error) {
-                log.error(error.message);
-                return { error: error.message };
-            }
-        }
-    );
-};
+// No IPC handler: the renderer never supplies a character; main writes credentials itself at launch.
+module.exports = {};
 
 module.exports.writeCredentialProperties = writeCredentialProperties;
 module.exports.credentialCharacterId = credentialCharacterId;

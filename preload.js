@@ -51,8 +51,6 @@ contextBridge.exposeInMainWorld('electron', {
         ipcRenderer.invoke('set-profile-jagex', account, profile),
     clientExists: (version) => ipcRenderer.invoke('client-exists', version),
     launcherExists: () => ipcRenderer.invoke('launcher-exists'),
-    overwriteCredentialProperties: (character) =>
-        ipcRenderer.invoke('overwrite-credential-properties', character),
     checkFileChange: () => ipcRenderer.invoke('check-file-change'),
     listJars: () => ipcRenderer.invoke('list-jars'),
     listClientJars: (latestVersion) =>

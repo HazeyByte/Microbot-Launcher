@@ -47,6 +47,7 @@ const MESSAGES = {
     starting: 'RuneLite is starting. Microbot will be in the sidebar.',
     startingAs: (name) => `RuneLite is starting as ${name}. Microbot will be in the sidebar.`,
     through: (text, proxy) => `${text.replace(/\. Microbot will be in the sidebar\.$/, '')} through ${proxy}. Microbot will be in the sidebar.`,
+    proxyUnavailable: "The saved proxy's login is no longer available, so RuneLite was not started. Choose the proxy again or pick No proxy.",
     proxyInvalid: "That proxy can't be used. Only SOCKS5 proxies work in RuneLite; pick another one or No proxy.",
     proxyNotSaved: "The proxy couldn't be handed to RuneLite, so RuneLite was not started. Check that the .microbot folder in your home folder is writable, then try again.",
     checking: (name) => `Checking ${name}'s Jagex login...`,
@@ -608,7 +609,13 @@ module.exports = function setupRuneliteLoader(deps) {
     };
 
     const handOverProxy = () => {
-        const address = proxyReady ? characters.proxyAddress() : '';
+        let address = '';
+        try {
+            address = proxyReady ? characters.proxyAddress() : '';
+        } catch (error) {
+            log.warn('The saved proxy login for RuneLite is no longer available; RuneLite was not started.');
+            return { ok: false, error: MESSAGES.proxyUnavailable };
+        }
         try {
             const written = writeLaunchProxy({ fs, microbotDir, address });
             if (!written.ok) return { ok: false, error: MESSAGES.proxyInvalid };

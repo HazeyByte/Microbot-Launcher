@@ -480,15 +480,8 @@ describe('characters on the Microbot in RuneLite card', () => {
         });
 
         test('the Microbot client path records its writes too', async () => {
-            const ipcMain = new FakeIpcMain();
             const overwrite = require('../libs/overwrite-credential-properties');
-            const homedir = jest.spyOn(os, 'homedir').mockReturnValue(home);
-            try {
-                await overwrite({ fs, path, ipcMain, log, microbotDir });
-                await ipcMain.invoke('overwrite-credential-properties', ACCOUNTS[0]);
-            } finally {
-                homedir.mockRestore();
-            }
+            overwrite.writeCredentialProperties({ fs, path, homeDir: home, settingsFile: path.join(microbotDir, 'launcher-settings.json'), log }, ACCOUNTS[0]);
             expect(typeof readSettings()[WRITTEN_KEY]).toBe('string');
             writeSettings({ ...readSettings(), runeliteCharacter: null });
 

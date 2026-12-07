@@ -253,6 +253,9 @@ module.exports = async function (deps) {
         if (!proxy || !proxy.proxyIp) return null;
         if (typeof proxy.proxyIp !== 'string') return null;
         if (proxy.proxyIp.trim() === '') return null;
+        if (proxyVault.isPlaceholder(proxy.proxyIp)) {
+            return new Error('The saved proxy login is no longer available. Add the proxy again.');
+        }
 
         try {
             commandArgs.push(`-proxy=${toProxyUri(proxy.proxyIp)}`);
