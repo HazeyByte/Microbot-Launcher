@@ -12,7 +12,10 @@ const { launcherColors } = require('./theme-settings.js');
 
 const userHome = process.env.HOME || process.env.USERPROFILE;
 const ACCOUNTS_DIR = path.join(userHome, microbotDirName);
-const ACCOUNTS_FILE_PATH = path.join(ACCOUNTS_DIR, 'accounts.json');
+const { createAccountStore } = require('./account-store.js');
+
+const accountStore = () =>
+    createAccountStore({ fs: require('fs'), microbotDir: ACCOUNTS_DIR, log });
 // Written by the removed "Play Normal Account" button; names the profile that login used.
 const OLD_PROFILE_PATH = path.join(ACCOUNTS_DIR, 'non-jagex-preferred-profile.json');
 
@@ -285,14 +288,12 @@ async function writeAccountsToFile(sessionId, httpOptions = {}, accountFields = 
         await fs.mkdir(ACCOUNTS_DIR, { recursive: true });
 
         let existingAccounts = [];
+        const store = accountStore();
         try {
-            const fileContent = await fs.readFile(ACCOUNTS_FILE_PATH, 'utf-8');
-            existingAccounts = JSON.parse(fileContent);
+            existingAccounts = store.read() || [];
         } catch (e) {
-            if (e.code !== 'ENOENT') {
-                log.error(`Error reading existing accounts file: ${e.message}`);
-                return { ok: false, error: 'Accounts file is unreadable' };
-            }
+            log.error(`Error reading existing accounts file: ${e.message}`);
+            return { ok: false, error: 'Accounts file is unreadable' };
         }
         if (!Array.isArray(existingAccounts)) {
             log.error('Existing accounts file is not a list, not overwriting it');
@@ -311,16 +312,9 @@ async function writeAccountsToFile(sessionId, httpOptions = {}, accountFields = 
         if (oldProfile && !accounts[0].profile) accounts[0].profile = oldProfile;
 
         if (added > 0 || updated > 0) {
-            const tempPath = `${ACCOUNTS_FILE_PATH}.${process.pid}.tmp`;
-            try {
-                await fs.writeFile(tempPath, JSON.stringify(accounts, null, 2));
-                await fs.rename(tempPath, ACCOUNTS_FILE_PATH);
-            } catch (writeError) {
-                await fs.unlink(tempPath).catch(() => {});
-                throw writeError;
-            }
+            store.write(accounts);
             log.info(
-                `Accounts file updated: ${added} new, ${updated} updated account(s) in ${ACCOUNTS_FILE_PATH}`
+                `Accounts file updated: ${added} new, ${updated} updated account(s)`
             );
             if (oldProfile) await fs.unlink(OLD_PROFILE_PATH).catch(() => {});
         } else {

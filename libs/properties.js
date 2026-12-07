@@ -10,13 +10,14 @@ module.exports = async function (deps) {
     const { fs, path, microbotDir, ipcMain, log } = deps;
 
     const filePath = path.resolve(microbotDir, 'resource_versions.json');
+    const vault = require('./proxy-vault.js').proxyVaultFor({ fs, microbotDir, safeStorage: deps.safeStorage, log });
 
     ipcMain.handle('write-properties', async (event, data) => {
         try {
             try {
                 fs.writeFileSync(
                     filePath,
-                    JSON.stringify(data, null, 2),
+                    JSON.stringify(vault.forFile(data), null, 2),
                     'utf8'
                 );
             } catch (err) {
@@ -32,8 +33,12 @@ module.exports = async function (deps) {
         try {
             try {
                 if (fs.existsSync(filePath)) {
-                    const data = fs.readFileSync(filePath, 'utf8');
-                    return JSON.parse(data);
+                    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+                    // Proxy logins saved in plain text by older versions move into the encrypted vault.
+                    if (vault.needsHiding(data)) {
+                        fs.writeFileSync(filePath, JSON.stringify(vault.forFile(data), null, 2), 'utf8');
+                    }
+                    return vault.forRenderer(data);
                 }
                 fs.writeFileSync(
                     filePath,

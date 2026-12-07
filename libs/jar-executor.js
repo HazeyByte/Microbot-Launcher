@@ -10,6 +10,11 @@ module.exports = async function (deps) {
     const { toProxyUri } = require(path.join(__dirname, 'login-proxy.js'));
     const { hwidAgentArgs } = require(path.join(__dirname, 'hwid-agent.js'));
     const { credentialEnv, CREDENTIAL_KEYS } = require(path.join(__dirname, 'overwrite-credential-properties.js'));
+    const { createAccountStore } = require(path.join(__dirname, 'account-store.js'));
+    const { proxyVaultFor } = require(path.join(__dirname, 'proxy-vault.js'));
+    const secretDeps = { fs, microbotDir, safeStorage: deps.safeStorage, log };
+    const accountStore = createAccountStore(secretDeps);
+    const proxyVault = proxyVaultFor(secretDeps);
     const STARTUP_WINDOW_MS = deps.startupWindowMs || 20000;
     const CLIENT_TOKEN_ENV = 'MICROBOT_CLIENT_TOKEN';
     const MAX_CAPTURED_STDERR = 64 * 1024;
@@ -103,8 +108,12 @@ module.exports = async function (deps) {
 
     ipcMain.handle(
         'open-client',
-        async (event, version, proxy, account, ramPreference, hwidSpoof) => {
+        async (event, version, proxy, accountId, ramPreference, hwidSpoof) => {
             try {
+                // The renderer only knows the account id; the session and proxy login stay in main.
+                const account = typeof accountId === 'string' && accountId ? (accountStore.read() || []).find((entry) => entry?.accountId === accountId) : null;
+                if (!account) return { error: 'That account is no longer saved. Log in with Jagex again.' };
+                proxy = proxy && typeof proxy.proxyIp === 'string' ? { ...proxy, proxyIp: proxyVault.resolve(proxy.proxyIp) } : proxy;
                 const prepared = await prepareLaunch({ version, proxy, account, ramPreference, hwidSpoof });
                 if (prepared.error) {
                     log.error(prepared.error);

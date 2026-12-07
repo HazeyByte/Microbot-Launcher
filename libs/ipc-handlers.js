@@ -12,6 +12,16 @@ module.exports = async function (deps) {
         app
     } = deps;
 
+    const { createAccountStore } = require(path.join(projectDir, 'libs', 'account-store.js'));
+    const { publicAccount } = require(path.join(projectDir, 'libs', 'accounts-loader.js'));
+    const { proxyVaultFor } = require(path.join(projectDir, 'libs', 'proxy-vault.js'));
+    const secretDeps = { fs, microbotDir, safeStorage: deps.safeStorage, log };
+    const accountStore = createAccountStore(secretDeps);
+    const proxyVault = proxyVaultFor(secretDeps);
+    // The renderer sends a saved proxy back as a placeholder; main turns it into the real address.
+    const proxyFromRenderer = (proxy) =>
+        proxy && typeof proxy.proxyIp === 'string' ? { ...proxy, proxyIp: proxyVault.resolve(proxy.proxyIp) } : proxy;
+
     const url = 'https://microbot.cloud';
     const filestorage = 'https://files.microbot.cloud';
 
@@ -51,7 +61,7 @@ module.exports = async function (deps) {
         };
         if (authFlowRunning?.()) return { error: 'A Jagex login is already open in your browser.' };
         try {
-            const result = await startAuthFlow({ proxy });
+            const result = await startAuthFlow({ proxy: proxyFromRenderer(proxy) });
             bringLauncherToFront();
             return result;
         } catch (error) {
@@ -129,18 +139,15 @@ module.exports = async function (deps) {
                 'oauth-jagex.js'
             ));
 
-            const accountsPath = path.join(microbotDir, 'accounts.json');
-            if (!fs.existsSync(accountsPath)) {
-                return { error: 'accounts.json does not exist' };
-            }
-
             let accountsData = [];
             try {
-                const raw = fs.readFileSync(accountsPath, 'utf8');
-                accountsData = JSON.parse(raw);
+                accountsData = accountStore.read();
             } catch (err) {
-                log.error('Failed to read accounts.json for refresh:', err.message);
+                log.error('Failed to read the accounts for refresh:', err.message);
                 return { error: 'Failed to read accounts.json' };
+            }
+            if (!accountsData) {
+                return { error: 'accounts.json does not exist' };
             }
 
             if (!Array.isArray(accountsData) || accountsData.length === 0) {
@@ -152,11 +159,11 @@ module.exports = async function (deps) {
                 if (!account?.sessionId || proxyBySession.has(account.sessionId)) continue;
                 proxyBySession.set(
                     account.sessionId,
-                    typeof account.proxyIp === 'string' ? account.proxyIp : proxy?.proxyIp
+                    typeof account.proxyIp === 'string' ? account.proxyIp : proxyFromRenderer(proxy)?.proxyIp
                 );
             }
             if (proxyBySession.size === 0) {
-                return { error: 'No sessionId found in accounts.json' };
+                return { error: 'No session found in the saved accounts' };
             }
 
             let failedSessions = 0;
@@ -176,11 +183,10 @@ module.exports = async function (deps) {
 
             // Re-read accounts after refresh
             try {
-                const updatedRaw = fs.readFileSync(accountsPath, 'utf8');
-                const updatedAccounts = JSON.parse(updatedRaw);
+                const updatedAccounts = (accountStore.read() || []).map((account) => publicAccount(account, proxyVault));
                 return { success: true, accounts: updatedAccounts, failedSessions, warning };
             } catch (err) {
-                log.error('Failed to read updated accounts.json after refresh:', err.message);
+                log.error('Failed to read the updated accounts after refresh:', err.message);
                 return { success: true, failedSessions, warning };
             }
         } catch (error) {

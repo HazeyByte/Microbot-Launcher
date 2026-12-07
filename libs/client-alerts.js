@@ -13,6 +13,9 @@ const LOADER_SLOT = { kind: 'loader', key: LOADER_KEY, profile: null, label: LOA
 
 module.exports = function setupClientAlerts(deps) {
     const { ipcMain, log, fs, safeStorage, auth, linksFile, settingsFile, accountsFile } = deps;
+    const accountStore = accountsFile
+        ? require('./account-store.js').createAccountStore({ fs, microbotDir: require('path').dirname(accountsFile), safeStorage, log })
+        : null;
     const launchBudgetMs = deps.launchBudgetMs || LAUNCH_BUDGET_MS;
 
     const pending = new Map();
@@ -53,8 +56,7 @@ module.exports = function setupClientAlerts(deps) {
     const readAccountProfiles = () => {
         if (!accountsFile) return null;
         try {
-            if (!fs.existsSync(accountsFile)) return [];
-            const value = JSON.parse(fs.readFileSync(accountsFile, 'utf8'));
+            const value = accountStore.read() || [];
             if (!Array.isArray(value)) return null;
             return value.filter((account) => isAccountId(account?.accountId));
         } catch (error) {

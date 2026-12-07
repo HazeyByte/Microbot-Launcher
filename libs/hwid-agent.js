@@ -6,7 +6,7 @@ const HWID_SPOOF_PROPERTY = 'hwid_spoof';
 const LAUNCHER_DISABLED_ARG = '-Dmicrobot.hwid.launcherDisabled=true';
 const SPOOF_ENABLED_ARG = '-Dmicrobot.hwid.spoof=true';
 const PROPERTIES_FILE = 'resource_versions.json';
-const EARLIER_RUN_FILES = [PROPERTIES_FILE, 'accounts.json'];
+const EARLIER_RUN_FILES = [PROPERTIES_FILE, 'accounts.json', 'accounts.enc'];
 const CLIENT_JAR = /^microbot-.+\.jar$/;
 
 async function ensureHwidAgentJar({ axios, fs, log, microbotDir, filestorage, version }) {

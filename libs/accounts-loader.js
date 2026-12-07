@@ -19,21 +19,30 @@ function orderAccounts(accounts) {
     });
 }
 
-module.exports = async function (deps) {
-    const { fs, path, microbotDir, ipcMain, log } = deps;
+// What the renderer may see of an account: no session id, no proxy login.
+function publicAccount(account, vault) {
+    const { sessionId, ...rest } = account;
+    if (typeof rest.proxyIp === 'string') rest.proxyIp = vault.redact(rest.proxyIp);
+    return rest;
+}
 
-    const filePath = path.resolve(microbotDir, 'accounts.json');
+module.exports = async function (deps) {
+    const { fs, microbotDir, ipcMain, log } = deps;
+    const { createAccountStore } = require('./account-store.js');
+    const { proxyVaultFor } = require('./proxy-vault.js');
+
+    const store = createAccountStore({ fs, microbotDir, safeStorage: deps.safeStorage, log });
+    const vault = proxyVaultFor({ fs, microbotDir, safeStorage: deps.safeStorage, log });
 
     ipcMain.handle('read-accounts', async () => {
         try {
-            if (fs.existsSync(filePath)) {
-                const data = fs.readFileSync(filePath, 'utf8');
-                return orderAccounts(JSON.parse(data));
-            } else {
+            const accounts = store.read();
+            if (!accounts) {
                 // File doesn't exist, return an empty array
                 log.info('Accounts file does not exist, returning empty array');
                 return [];
             }
+            return orderAccounts(accounts).map((account) => publicAccount(account, vault));
         } catch (error) {
             log.error(error.message);
             return { error: error.message };
@@ -42,9 +51,7 @@ module.exports = async function (deps) {
 
     ipcMain.handle('remove-accounts', async () => {
         try {
-            if (fs.existsSync(filePath)) {
-                fs.unlinkSync(filePath);
-            }
+            store.remove();
         } catch (error) {
             log.error(error.message);
             return { error: error.message };
@@ -57,15 +64,14 @@ module.exports = async function (deps) {
                 return { error: 'Invalid account id' };
             }
 
-            if (!fs.existsSync(filePath)) {
+            if (!store.stat().exists) {
                 return { error: 'Accounts file does not exist' };
             }
 
-            const data = fs.readFileSync(filePath, 'utf8');
             let accounts = [];
 
             try {
-                accounts = JSON.parse(data);
+                accounts = store.read() || [];
             } catch (parseError) {
                 log.error(parseError.message);
                 return { error: 'Accounts file is corrupted or unreadable' };
@@ -79,7 +85,7 @@ module.exports = async function (deps) {
                 return { error: 'Account not found' };
             }
 
-            fs.writeFileSync(filePath, JSON.stringify(updatedAccounts, null, 2));
+            store.write(updatedAccounts);
             return { success: true };
         } catch (error) {
             log.error(error.message);
@@ -88,12 +94,12 @@ module.exports = async function (deps) {
     });
 
     let lastModifiedTime = null;
-    let fileExistedLastCheck = fs.existsSync(filePath);
+    let fileExistedLastCheck = store.stat().exists;
 
     ipcMain.handle('check-file-change', async () => {
         try {
             let val = false;
-            const fileExistsNow = fs.existsSync(filePath);
+            const { exists: fileExistsNow, mtime: modifiedTime } = store.stat();
 
             // File was deleted
             if (fileExistedLastCheck && !fileExistsNow) {
@@ -106,17 +112,13 @@ module.exports = async function (deps) {
             // File was created
             if (!fileExistedLastCheck && fileExistsNow) {
                 log.info('Accounts file was created!');
-                const stats = fs.statSync(filePath);
-                lastModifiedTime = stats.mtime;
+                lastModifiedTime = modifiedTime;
                 fileExistedLastCheck = true;
                 return true; // Signal a change occurred
             }
 
             // Check for modifications if file exists
             if (fileExistsNow) {
-                const stats = fs.statSync(filePath);
-                const modifiedTime = stats.mtime;
-
                 // Check if the modification time has changed
                 if (!lastModifiedTime || modifiedTime > lastModifiedTime) {
                     log.info('Accounts file has been modified!');
@@ -135,7 +137,7 @@ module.exports = async function (deps) {
     });
 
     /*
-     * We find the account object in accounts.json that has the same name as the
+     * We find the account object in the accounts store that has the same name as the
      * accountID parameter, and set the profile property to that account object
      */
     ipcMain.handle('set-profile-jagex', async (event, accountID, profile) => {
@@ -143,18 +145,14 @@ module.exports = async function (deps) {
             `Setting profile for Jagex account: ${accountID} to ${profile}`
         );
         try {
-            if (fs.existsSync(filePath)) {
-                const data = fs.readFileSync(filePath, 'utf8');
-                let accounts = JSON.parse(data);
+            const accounts = store.read();
+            if (accounts) {
                 const account = accounts.find(
                     (acc) => acc.accountId === accountID
                 );
                 if (account) {
                     account.profile = profile;
-                    fs.writeFileSync(
-                        filePath,
-                        JSON.stringify(accounts, null, 2)
-                    );
+                    store.write(accounts);
                     return { success: true };
                 } else {
                     return { error: 'Account not found' };
@@ -168,3 +166,4 @@ module.exports = async function (deps) {
 };
 
 module.exports.orderAccounts = orderAccounts;
+module.exports.publicAccount = publicAccount;

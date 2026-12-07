@@ -4,6 +4,8 @@ const setupProxyChoices = require('./proxy-choices.js');
 const { parseProxyEndpoint } = setupProxyChoices;
 const { refreshSession, peekSession, sessionExpired } = require('./jagex-session.js');
 const credentials = require('./overwrite-credential-properties.js');
+const { createAccountStore } = require('./account-store.js');
+const { proxyVaultFor } = require('./proxy-vault.js');
 
 const CHARACTER_KEY = 'runeliteCharacter';
 const PROXY_KEY = 'runeliteProxy';
@@ -52,7 +54,9 @@ function byName(a, b) {
 
 module.exports = function setupRuneliteCharacters(deps) {
     const { fs, log, microbotDir, home, readSettings, writeSetting, settingsFile } = deps;
-    const accountsFile = path.join(microbotDir, 'accounts.json');
+    const secretDeps = { fs, microbotDir, safeStorage: deps.safeStorage, log };
+    const accountStore = createAccountStore(secretDeps);
+    const proxyVault = proxyVaultFor(secretDeps);
     const propertiesFile = path.join(microbotDir, 'resource_versions.json');
     const credentialDeps = { fs, path, homeDir: home, settingsFile, log };
     const sessionTimeoutMs = deps.sessionTimeoutMs || SESSION_TIMEOUT_MS;
@@ -75,8 +79,7 @@ module.exports = function setupRuneliteCharacters(deps) {
 
     const readAccounts = () => {
         try {
-            if (!fs.existsSync(accountsFile)) return [];
-            const accounts = JSON.parse(fs.readFileSync(accountsFile, 'utf8'));
+            const accounts = accountStore.read() || [];
             return Array.isArray(accounts) ? orderAccounts(accounts).filter((account) => account.accountId) : [];
         } catch (error) {
             log.warn(`Could not read the Jagex accounts for Microbot in RuneLite: ${error?.message || error}`);
@@ -101,7 +104,7 @@ module.exports = function setupRuneliteCharacters(deps) {
 
     const rawAccounts = () => {
         try {
-            const value = fs.existsSync(accountsFile) ? JSON.parse(fs.readFileSync(accountsFile, 'utf8')) : [];
+            const value = accountStore.read() || [];
             return Array.isArray(value) ? value : [];
         } catch (error) {
             return [];
@@ -110,7 +113,7 @@ module.exports = function setupRuneliteCharacters(deps) {
 
     const readProperties = () => {
         try {
-            return (fs.existsSync(propertiesFile) && JSON.parse(fs.readFileSync(propertiesFile, 'utf8'))) || {};
+            return (fs.existsSync(propertiesFile) && proxyVault.resolved(JSON.parse(fs.readFileSync(propertiesFile, 'utf8')))) || {};
         } catch (error) {
             return {};
         }
@@ -120,9 +123,18 @@ module.exports = function setupRuneliteCharacters(deps) {
 
     const savedProxies = () => proxyChoices.savedProxies(readProperties(), rawAccounts());
 
+    // launcher-settings.json keeps a placeholder for a proxy with a login, never the login itself.
+    const resolveSetting = (address) => {
+        try {
+            return proxyVault.resolve(address);
+        } catch (error) {
+            return '';
+        }
+    };
+
     const chosenAddress = (settings, accounts) => {
         const chosen = settings[PROXY_KEY];
-        if (typeof chosen === 'string') return chosen.trim();
+        if (typeof chosen === 'string') return resolveSetting(chosen.trim());
         const saved = settings[CHARACTER_KEY];
         const account = typeof saved === 'string' ? find(accounts, saved) : null;
         return account && typeof account.proxyIp === 'string' ? account.proxyIp.trim() : '';
@@ -174,7 +186,7 @@ module.exports = function setupRuneliteCharacters(deps) {
         const proxy = typeof id === 'string' && id ? savedProxies().find((entry) => entry.id === id) : null;
         if (id && !proxy) return { ...list(), error: MESSAGES.unknownProxy };
         try {
-            if (!writeSetting(PROXY_KEY, proxy ? proxy.address : '')) return { ...list(), error: MESSAGES.proxyNotSaved };
+            if (!writeSetting(PROXY_KEY, proxy ? proxyVault.forSetting(proxy.address) : '')) return { ...list(), error: MESSAGES.proxyNotSaved };
         } catch (error) {
             log.warn(`Could not save the RuneLite proxy: ${error?.message || error}`);
             return { ...list(), error: MESSAGES.proxyNotSaved };

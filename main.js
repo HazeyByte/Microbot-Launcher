@@ -63,6 +63,7 @@ async function loadLibraries() {
             clipboard: clipboard,
             projectDir: __dirname,
             fs: fs,
+            safeStorage: safeStorage,
             app: app,
             mainWindow: mainWindow,
             launchQueue: require(path.join(__dirname, 'libs', 'launch-queue.js'))()
@@ -109,7 +110,7 @@ async function loadLibraries() {
                 log.error('Error setting up the dashboard session:', dashboardError);
             }
             try {
-                require(path.join(__dirname, 'libs', 'plan-proxies.js'))({ ipcMain, log, auth: apiAuth });
+                require(path.join(__dirname, 'libs', 'plan-proxies.js'))({ ipcMain, log, auth: apiAuth, fs, microbotDir, safeStorage });
             } catch (planProxiesError) {
                 log.error('Error setting up plan proxy IPs:', planProxiesError);
             }

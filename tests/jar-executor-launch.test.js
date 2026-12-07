@@ -72,7 +72,12 @@ function createHarness({ clipboard = true, response = 0, startupWindowMs = 2500,
 async function launch(harness, { ram = '', proxy = null, profile, displayName, hwidSpoof } = {}) {
     await require('../libs/jar-executor')(harness.deps);
     const account = { accountId: '1', sessionId: 'session', profile, displayName };
-    return harness.handlers['open-client']({}, VERSION, proxy, account, ram, hwidSpoof);
+    saveAccounts([account]);
+    return harness.handlers['open-client']({}, VERSION, proxy, account.accountId, ram, hwidSpoof);
+}
+
+function saveAccounts(accounts) {
+    fs.writeFileSync(path.join(microbotDir, 'accounts.json'), JSON.stringify(accounts));
 }
 
 function useJava(major) {
@@ -426,9 +431,10 @@ describe('open-client launch diagnostics with real Java runtimes', () => {
         const installed = path.join(fs.realpathSync(JDKS[17]), 'bin', 'java');
         const harness = createHarness({ response: 0, installManagedJdk: jest.fn(async () => installed) });
         await require('../libs/jar-executor')(harness.deps);
+        saveAccounts([{ accountId: '1', sessionId: 'session' }, { accountId: '2', sessionId: 'session' }]);
         await Promise.all([
-            harness.handlers['open-client']({}, VERSION, null, { accountId: '1', sessionId: 'session' }, ''),
-            harness.handlers['open-client']({}, VERSION, null, { accountId: '2', sessionId: 'session' }, '')
+            harness.handlers['open-client']({}, VERSION, null, '1', ''),
+            harness.handlers['open-client']({}, VERSION, null, '2', '')
         ]);
         await waitFor(() => harness.spawnCalls.filter((call) => call.command === installed).length >= 3);
         expect(harness.dialogs).toHaveLength(1);
@@ -560,7 +566,7 @@ describe('Play while another client is starting', () => {
         await require('../libs/jar-executor')(harness.deps);
         const sent = [];
         const event = { sender: { send: (_channel, progress) => sent.push(progress.status) } };
-        await expect(harness.handlers['open-client'](event, VERSION, null, account, '')).resolves.toEqual({ success: true });
+        await expect((saveAccounts([account]), harness.handlers['open-client'](event, VERSION, null, account.accountId, ''))).resolves.toEqual({ success: true });
 
         await new Promise((resolve) => setTimeout(resolve, 300));
         expect(harness.spawnCalls).toHaveLength(0);
@@ -585,7 +591,8 @@ describe('Play when the login file cannot be written', () => {
         };
         await require('../libs/jar-executor')(harness.deps);
         const account = { accountId: '111', sessionId: 'session', displayName: 'Zezima', profile: 'main' };
-        await expect(harness.handlers['open-client']({}, VERSION, null, account, '')).resolves.toEqual({ success: true });
+        saveAccounts([account]);
+        await expect(harness.handlers['open-client']({}, VERSION, null, account.accountId, '')).resolves.toEqual({ success: true });
 
         const shown = await within(harness.dialogShown, 5000);
         expect(shown.title).toBe('Could Not Save The Login');

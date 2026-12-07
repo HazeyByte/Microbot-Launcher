@@ -292,7 +292,7 @@ describe('client jar cleanup and listing with an isolated home', () => {
                     error: `Invalid client version: ${JSON.stringify(String(version))}`
                 });
                 expect(await handlers['client-exists']({}, version)).toBe(false);
-                expect((await handlers['open-client']({}, version, {}, {}, '1g')).error).toMatch(/^Invalid client version/);
+                expect((await handlers['open-client']({}, version, {}, '1', '1g')).error).toMatch(/^Invalid client version/);
             }
             expect(axios).not.toHaveBeenCalled();
             expect(fs.existsSync(path.join(homeDir, 'escape.jar'))).toBe(false);
@@ -300,12 +300,13 @@ describe('client jar cleanup and listing with an isolated home', () => {
 
         test('open-client refuses to start without a Jagex account login', async () => {
             touch('microbot-2.6.22.jar');
+            fs.writeFileSync(path.join(microbotDir, 'accounts.json'), JSON.stringify([{ accountId: '1', profile: 'Main' }]));
 
-            expect(await handlers['open-client']({ sender: { send: jest.fn() } }, '2.6.22', {}, { accountId: '1', profile: 'Main' }, '1g')).toEqual({
+            expect(await handlers['open-client']({ sender: { send: jest.fn() } }, '2.6.22', {}, '1', '1g')).toEqual({
                 error: 'This Jagex account has no saved login. Click Add accounts and log in with Jagex again.'
             });
             expect(await handlers['open-client']({ sender: { send: jest.fn() } }, '2.6.22', {}, null, '1g')).toEqual({
-                error: 'This Jagex account has no saved login. Click Add accounts and log in with Jagex again.'
+                error: 'That account is no longer saved. Log in with Jagex again.'
             });
         });
 

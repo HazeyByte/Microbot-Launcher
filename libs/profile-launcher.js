@@ -6,6 +6,9 @@ const {
     ramChoicesFor
 } = require('./start-options.js');
 
+const { createAccountStore } = require('./account-store.js');
+const { proxyVaultFor } = require('./proxy-vault.js');
+
 const MAX_PROFILE_LENGTH = 128;
 const MAX_WAITING = 3;
 const LAUNCH_DEADLINE_MS = 10 * 60 * 1000;
@@ -54,13 +57,23 @@ module.exports = function setupProfileLauncher(deps) {
         }
     };
 
+    const secretDeps = { fs, microbotDir, safeStorage: deps.safeStorage, log };
+    const accountStore = createAccountStore(secretDeps);
+    const proxyVault = proxyVaultFor(secretDeps);
+
+    // Full proxy addresses (placeholders resolved): these stay inside the main process.
     const readProperties = () => {
         const value = readJson('resource_versions.json', {});
-        return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+        return value && typeof value === 'object' && !Array.isArray(value) ? proxyVault.resolved(value) : {};
     };
 
     const readAccounts = () => {
-        const value = readJson('accounts.json', []);
+        let value = [];
+        try {
+            value = accountStore.read() || [];
+        } catch (error) {
+            log.warn(`Could not read the Jagex accounts: ${error?.message || error}`);
+        }
         return Array.isArray(value) ? value.filter((account) => typeof account?.accountId === 'string') : [];
     };
 

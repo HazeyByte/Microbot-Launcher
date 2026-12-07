@@ -798,7 +798,8 @@ describe('jar-executor alert token', () => {
 
     const launch = async (harness, account) => {
         await require('../libs/jar-executor')(harness.deps);
-        const result = await harness.handlers['open-client']({}, VERSION, null, account, '');
+        fs.writeFileSync(path.join(harness.deps.microbotDir, 'accounts.json'), JSON.stringify([account]));
+        const result = await harness.handlers['open-client']({}, VERSION, null, account.accountId, '');
         await waitFor(() => harness.launches.length > 0);
         fs.rmSync(harness.deps.microbotDir, { recursive: true, force: true });
         return result;

@@ -40,12 +40,17 @@ function mergePlanProxies(saved, selected, plan) {
     return { proxies: next, selected: nextSelected, changed: !same || nextSelected !== selected };
 }
 
-module.exports = function setupPlanProxies({ ipcMain, log, auth }) {
+module.exports = function setupPlanProxies({ ipcMain, log, auth, fs, microbotDir, safeStorage }) {
+    // Plan proxy addresses carry a login: the renderer only sees placeholders, main resolves them.
+    const vault = microbotDir ? require('./proxy-vault.js').proxyVaultFor({ fs, microbotDir, safeStorage, log }) : null;
+    const hide = (entries) => (vault ? entries.map((entry) => ({ ...entry, address: vault.redact(entry.address) })) : entries);
+    const show = (entries) => (vault ? entries.map((entry) => ({ ...entry, address: vault.resolve(entry.address) })) : entries);
+
     ipcMain.handle('plan-proxies:list', async () => {
         if (!auth?.email()) return { plan: [] };
         try {
             const { data } = await auth.request({ method: 'get', path: ME_PATH, timeout: REQUEST_TIMEOUT_MS });
-            return { plan: planProxiesOf(data) };
+            return { plan: hide(planProxiesOf(data)) };
         } catch (error) {
             if (error?.response?.status === 401) return { plan: [] };
             log.warn(`Could not load your plan's proxy IPs: ${error?.message || error}`);
@@ -53,13 +58,24 @@ module.exports = function setupPlanProxies({ ipcMain, log, auth }) {
         }
     });
 
-    ipcMain.handle('plan-proxies:merge', (_event, payload) =>
-        mergePlanProxies(
-            Array.isArray(payload?.proxies) ? payload.proxies : [],
-            typeof payload?.selected === 'string' ? payload.selected : '',
-            Array.isArray(payload?.plan) ? payload.plan : []
-        )
-    );
+    ipcMain.handle('plan-proxies:merge', (_event, payload) => {
+        try {
+            const resolve = (address) => (vault ? vault.resolve(address) : address);
+            const merged = mergePlanProxies(
+                show(Array.isArray(payload?.proxies) ? payload.proxies : []),
+                resolve(typeof payload?.selected === 'string' ? payload.selected : ''),
+                show(Array.isArray(payload?.plan) ? payload.plan : [])
+            );
+            return {
+                ...merged,
+                proxies: hide(merged.proxies),
+                selected: vault ? vault.redact(merged.selected) : merged.selected
+            };
+        } catch (error) {
+            log.warn(`Could not merge your plan's proxy IPs: ${error?.message || error}`);
+            return { proxies: [], selected: '', changed: false };
+        }
+    });
 };
 
 module.exports.mergePlanProxies = mergePlanProxies;
