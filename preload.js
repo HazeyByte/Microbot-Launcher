@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('electron', {
         write: (value) => ipcRenderer.invoke('theme:write', value)
     },
     themes: {
-        list: () => ipcRenderer.invoke('themes:list'),
+        list: (only) => ipcRenderer.invoke('themes:list', only),
         save: (theme, id) => ipcRenderer.invoke('themes:save', theme, id),
         remove: (id) => ipcRenderer.invoke('themes:delete', id),
         images: () => ipcRenderer.invoke('themes:images'),
@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('electron', {
         openWebDashboard: () => ipcRenderer.invoke('web-dashboard:open'),
         phoneAccess: (action) => ipcRenderer.invoke('web-dashboard:phone', ['setup', 'stop'].includes(action) ? action : 'check')
     },
+    privacy: { get: () => ipcRenderer.invoke('privacy:get'), set: (on) => ipcRenderer.invoke('privacy:set', on === true) },
     minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
     maximizeWindow: () => ipcRenderer.invoke('maximize-window'),
     startAuthFlow: (proxy) => ipcRenderer.invoke('start-auth-flow', proxy),
@@ -143,6 +144,7 @@ contextBridge.exposeInMainWorld('electron', {
         setCharacter: (accountId) => ipcRenderer.invoke('runelite-loader:set-character', accountId),
         setProxy: (proxyId) => ipcRenderer.invoke('runelite-loader:set-proxy', proxyId),
         login: (accountId) => ipcRenderer.invoke('runelite-loader:login', accountId),
+        removeCharacters: () => ipcRenderer.invoke('runelite-loader:remove-characters'),
         onLaunchStatus: (func) => ipcRenderer.on('runelite-loader:launch-status', (event, data) => func(data)),
         onProgress: (func) => ipcRenderer.on('runelite-loader:progress', (event, data) => func(data))
     },

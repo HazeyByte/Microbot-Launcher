@@ -787,6 +787,8 @@
                                 <select id="runelite-loader-character-select" class="loader-card-select"></select>
                                 <button id="runelite-loader-add-account" class="loader-card-link" type="button">Add Jagex account</button>
                             </div>
+                            <button id="runelite-loader-remove-accounts" class="loader-card-link" type="button" hidden
+                                title="Remove every character from this launcher and their saved logins. Your Jagex accounts and game progress aren't affected.">Remove all accounts</button>
                             <span id="runelite-loader-add-note" class="loader-card-note-plain"></span>
                             <span id="runelite-loader-character-warning" class="loader-card-warning"></span>
                             <span id="runelite-loader-character-message" class="loader-card-character-message"></span>
@@ -952,6 +954,8 @@
                     title="Opens Sessions as a page in your browser. It only works on this PC.">Open web dashboard</li>
                 <li class="menu-item" data-action="phone-access"
                     title="Open the web dashboard on your phone through Tailscale.">Phone access…</li>
+                <li class="menu-item" data-action="privacy"
+                    title="Hide account, character and profile names here and on the web dashboard.">Privacy mode: off</li>
                 <li class="menu-item" data-action="themes">Themes</li>
                 <li class="menu-item" data-action="setup-guide">Setup guide</li>
                 <li class="menu-item menu-check" data-action="run-in-background" role="menuitemcheckbox"
@@ -990,6 +994,8 @@
     <script src="libs/theme-import.js"></script>
     <script src="client-manager.js"></script>
     <script src="halloween.js"></script>
+    <script src="libs/christmas-snow.js"></script>
+    <script src="libs/christmas.js"></script>
 
 
 </body>

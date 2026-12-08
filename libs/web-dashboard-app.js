@@ -1391,6 +1391,22 @@
         $('stats').addEventListener('click', () => setStats(!state.stats));
         $('stats').setAttribute('aria-pressed', String(state.stats));
         $('notify').addEventListener('click', setNotify);
+        // privacy mode lives in the launcher, so the phone and the PC agree
+        const drawPrivacy = (on) => {
+            $('privacy').setAttribute('aria-pressed', String(on));
+            document.body.classList.toggle('is-private', on);
+        };
+        const readPrivacy = () => api('/api/privacy').then((reply) => drawPrivacy(reply.on === true)).catch(() => {});
+        $('privacy').addEventListener('click', async () => {
+            try {
+                drawPrivacy((await post('/api/privacy', { on: $('privacy').getAttribute('aria-pressed') !== 'true' })).on === true);
+                refresh();
+            } catch (error) {
+                toast(error instanceof Forbidden ? error.message : "Privacy didn't change. Try again in a moment.", 'is-bad');
+            }
+        });
+        readPrivacy();
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) readPrivacy(); });
         drawNotify();
         $('palette-open').addEventListener('click', openPalette);
         $('search').addEventListener('input', () => {

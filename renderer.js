@@ -788,7 +788,7 @@ async function playButtonClickHandler() {
 
     // the launch request returns once the client is queued; until then a second click would start it twice
     playLaunchInFlight = true;
-    const startingLabel = `Starting ${selectedAccountName() || 'client'}…`;
+    const startingLabel = `Starting ${(!isPrivate() && selectedAccountName()) || 'client'}…`;
     playBtn.textContent = startingLabel;
     playBtn.disabled = true;
     playBtn.setAttribute('aria-busy', 'true');
@@ -802,6 +802,13 @@ async function playButtonClickHandler() {
         // the account poller may have relabelled the button meanwhile; keep its label
         if (playBtn.textContent === startingLabel) playBtn.textContent = playLabel;
     }
+}
+
+const isPrivate = () => Boolean(document.body?.classList?.contains('is-private'));
+
+/** An account's name for a message; privacy mode says the plain words instead. */
+function shownName(account, plain) {
+    return (!isPrivate() && account?.displayName?.trim()) || plain;
 }
 
 function selectedAccountName() {
@@ -2442,6 +2449,125 @@ function setupHamburgerMenu() {
         window.openSetupGuide?.();
     });
 
+    // The Profile list drawn like the Jagex Account one (so privacy mode blurs it open as well as closed). The
+    // hidden <select id="profile"> stays the one place the rest of the launcher reads and sets the profile.
+    (() => {
+        const select = document.getElementById('profile');
+        if (!select) return;
+        const dropdown = document.createElement('div');
+        dropdown.className = 'accounts-dropdown';
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'accounts-dropdown-toggle';
+        toggle.setAttribute('aria-haspopup', 'listbox');
+        toggle.setAttribute('aria-expanded', 'false');
+        const label = document.createElement('span');
+        label.className = 'accounts-dropdown-label';
+        const arrow = document.createElement('span');
+        arrow.className = 'accounts-dropdown-icon';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = '▾';
+        toggle.append(label, arrow);
+        const panel = document.createElement('div');
+        panel.className = 'accounts-dropdown-panel';
+        panel.setAttribute('role', 'listbox');
+        const list = document.createElement('div');
+        list.className = 'accounts-options';
+        panel.appendChild(list);
+        dropdown.append(toggle, panel);
+        select.classList.add('account-select-hidden');
+        select.after(dropdown);
+
+        const close = () => {
+            dropdown.classList.remove('open');
+            toggle.setAttribute('aria-expanded', 'false');
+        };
+        const draw = () => {
+            const chosen = select.options[select.selectedIndex];
+            label.textContent = chosen ? chosen.textContent : 'Default';
+            toggle.setAttribute('aria-label', 'Profile');
+            list.replaceChildren(...[...select.options].map((option) => {
+                const row = document.createElement('div');
+                row.className = `account-option${option.selected ? ' selected' : ''}`;
+                row.setAttribute('role', 'option');
+                row.setAttribute('aria-selected', String(option.selected));
+                const name = document.createElement('button');
+                name.type = 'button';
+                name.className = 'account-option-name';
+                name.textContent = option.textContent;
+                name.addEventListener('click', () => {
+                    close();
+                    if (select.value !== option.value) {
+                        select.value = option.value;
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    toggle.focus();
+                });
+                row.appendChild(name);
+                return row;
+            }));
+        };
+        toggle.addEventListener('click', () => {
+            const open = dropdown.classList.toggle('open');
+            toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (event) => { if (!dropdown.contains(event.target)) close(); });
+        dropdown.addEventListener('keydown', (event) => { if (event.key === 'Escape') { close(); toggle.focus(); } });
+        // the launcher also picks a profile in code, which fires no event: follow the value itself
+        const native = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+        Object.defineProperty(select, 'value', {
+            configurable: true,
+            get() { return native.get.call(this); },
+            set(value) { native.set.call(this, value); draw(); }
+        });
+        select.addEventListener('change', draw);
+        new MutationObserver(draw).observe(select, { childList: true });
+        draw();
+    })();
+
+    // privacy mode: one switch kept by the launcher, shared with the web dashboard
+    const privacyItem = menu.querySelector('[data-action="privacy"]');
+    // a native dropdown's open list is drawn by the system, where a blur cannot reach: its labels are swapped
+    // instead ("Profile 2"); the values the launcher works with stay as they were
+    const PRIVATE_SELECTS = { character: 'Account', 'runelite-loader-character-select': 'Account' };
+    const PLAIN_VALUES = new Set(['', 'default', 'none']);
+    const maskSelects = () => {
+        const on = document.body.classList.contains('is-private');
+        Object.entries(PRIVATE_SELECTS).forEach(([id, word]) => {
+            const select = document.getElementById(id);
+            if (!select) return;
+            [...select.options].forEach((option, index) => {
+                if (!on) {
+                    if (option.dataset.real !== undefined) {
+                        option.textContent = option.dataset.real;
+                        delete option.dataset.real;
+                    }
+                } else if (option.dataset.real === undefined && !PLAIN_VALUES.has(option.value)) {
+                    option.dataset.real = option.textContent;
+                    option.textContent = `${word} ${index + 1}`;
+                }
+            });
+        });
+    };
+    // the lists are rebuilt when accounts or profiles change
+    Object.keys(PRIVATE_SELECTS).forEach((id) => {
+        const select = document.getElementById(id);
+        if (select) new MutationObserver(maskSelects).observe(select, { childList: true });
+    });
+    const drawPrivacy = (on) => {
+        document.body.classList.toggle('is-private', on);
+        if (privacyItem) privacyItem.textContent = `Privacy mode: ${on ? 'on' : 'off'}`;
+        maskSelects();
+    };
+    const readPrivacy = () => window.electron.privacy?.get().then((on) => drawPrivacy(on === true)).catch(() => {});
+    readPrivacy();
+    // the web dashboard can flip it too: look again whenever the launcher window comes back
+    window.addEventListener('focus', readPrivacy);
+    privacyItem?.addEventListener('click', async () => {
+        hideMenu();
+        drawPrivacy((await window.electron.privacy.set(!document.body.classList.contains('is-private'))) === true);
+    });
+
     menu.querySelector('[data-action="phone-access"]')?.addEventListener('click', async () => {
         hideMenu();
         const say = (text, logs = false) => window.showErrorToast?.(text, { logs });
@@ -2668,6 +2794,7 @@ function loadLandingPageWebview() {
             scrollbarPageLoaded = true;
             scrollbarCssKey = null; // a navigation drops the old CSS
             applyWebviewScrollbar(webview);
+            window.Christmas?.decorateWebview(webview);
             if (!webview.getURL().startsWith('https://www.themicrobot.com')) {
                 webviewOverlay?.classList.add('hidden');
                 return;
@@ -2878,7 +3005,7 @@ async function setupHwidSpoofInput() {
             const wanted = checkbox.checked;
             const result = await window.electron.setHwidSpoofJagexAccount(account.accountId, wanted);
             if (result?.error) {
-                window.electron.errorAlert(`Couldn't save the hardware ID setting for ${account.displayName || 'this account'}: ${result.error}`);
+                window.electron.errorAlert(`Couldn't save the hardware ID setting for ${shownName(account, 'this account')}: ${result.error}`);
             } else {
                 account.hwidSpoof = wanted;
             }
@@ -2934,7 +3061,7 @@ async function refreshAccountDashboardSwitch() {
         row.hidden = true;
         return;
     }
-    const name = account.displayName?.trim() || 'this Jagex account';
+    const name = shownName(account, 'this Jagex account');
     input.dataset.accountId = accountId;
     input.checked = status.enabled?.[accountId] !== false;
     input.setAttribute('aria-label', `Show ${name} on the Microbot dashboard`);
@@ -3084,8 +3211,8 @@ async function confirmBorrowedProxy(account, proxyIp) {
     const address = proxyIp.trim();
     const saved = readSavedProxies(await window.electron.readProperties()).find((proxy) => proxy.address === address);
     const proxyName = saved ? proxyLabel(saved) : proxyLocation({ address });
-    const name = account.displayName?.trim() || 'this account';
-    const ownerName = owner.displayName?.trim() || 'another account';
+    const name = shownName(account, 'this account');
+    const ownerName = shownName(owner, 'another account');
     const confirmed = await window.electron.showConfirmationDialog(
         `Start ${name} through ${ownerName}'s proxy?`,
         `The proxy selected is ${proxyName}, which ${ownerName} logged in with. ${name} has no proxy of its own, so the launcher kept the last one shown. Accounts that share a proxy can be linked. Cancel to pick a different proxy first.`,

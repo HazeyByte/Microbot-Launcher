@@ -122,6 +122,8 @@ module.exports = function ({
     onClientsChanged = () => {},
     // where the client keeps its queue journal (~/.runelite/microbot-queue)
     homeDir = null,
+    // the list as the launcher window may see it (privacy mode hides the names)
+    present = (list) => list,
     // whether a process still runs; a remembered client is only forgotten once its process is gone
     isAlive = (pid) => {
         try {
@@ -806,8 +808,17 @@ module.exports = function ({
         const response = await request(client, '/client/quit', {}, MAX_STATUS_BYTES);
         // the official client has no /client API (nothing listening, or a 404): say so, instead of a bare "did not answer"
         const knownToAnswer = client.answered || client.restored;
-        if (!response) return knownToAnswer ? NO_ANSWER : NO_SESSIONS;
-        if (response.status === 404 && !knownToAnswer) return NO_SESSIONS;
+        if (!knownToAnswer && (!response || response.status === 404)) {
+            // it can never be asked to close, so our own process is ended (live 2026-12-02: a jar without
+            // Sessions sat open for hours while Close and Restart from the phone did nothing)
+            if (!client.child) return NO_SESSIONS;
+            noteEvent(client, 'It never answered the launcher, so its process was ended');
+            log.warn(`${client.name || 'A client'} never answered the launcher; ending it`);
+            client.closing = true;
+            client.child.kill();
+            return { ok: true };
+        }
+        if (!response) return NO_ANSWER;
         if (response.status !== 202 && response.status !== 200) {
             const reply = parse(response);
             const error = (isObject(reply) && text(reply.error)) || 'The client would not close.';
@@ -927,7 +938,7 @@ module.exports = function ({
         ipcMain.handle('client-manager:walk-presets', (_event, id) => walkPresets(id));
         ipcMain.handle('client-manager:walk', (_event, id, target) => walk(id, target));
         ipcMain.handle('client-manager:apply-config', (_event, id, scriptId, config) => applyConfig(id, scriptId, config));
-        ipcMain.handle('client-manager:list', (_event, options) => list({ stats: Boolean(options && options.stats) }));
+        ipcMain.handle('client-manager:list', (_event, options) => list({ stats: Boolean(options && options.stats) }).then(present));
         ipcMain.handle('client-manager:thumbnail', (_event, id, width) => thumbnail(id, width));
         ipcMain.handle('client-manager:quit', (_event, id) => quit(id));
         ipcMain.handle('client-manager:restart', (_event, id) => restart(id));

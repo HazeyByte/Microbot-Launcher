@@ -383,7 +383,7 @@ describe('client manager: queue, close, restart, crash relaunch', () => {
         expect(launcher.launchExact).not.toHaveBeenCalled();
     });
 
-    test('a client with no /client API is asked every 30 s once it is past 3 minutes, and Close says why it cannot', async () => {
+    test('a client with no /client API is asked every 30 s once it is past 3 minutes, and Close ends its process', async () => {
         let t = 1_000_000;
         const setup = track(await started({ state: { noApi: true }, clock: () => t }));
         const asked = () => setup.fake.seen.filter((r) => r.url === '/client').length;
@@ -399,7 +399,9 @@ describe('client manager: queue, close, restart, crash relaunch', () => {
         const [entry] = await setup.manager.list();
         expect(entry.stuck).toBe(true);
         expect(entry.events.map((e) => e.text)).toContain('No answer for 3 minutes: its start may be stuck, or this client has no Sessions support');
-        expect((await setup.manager.quit(setup.id)).error).toMatch(/no Sessions support/);
+        // it cannot be asked, so Close ends our own process
+        expect(await setup.manager.quit(setup.id)).toEqual({ ok: true });
+        expect(setup.proc.kill).toHaveBeenCalled();
     });
 
     test('two launchers sharing the client list never add back a client the other one saw end', async () => {

@@ -43,6 +43,8 @@ module.exports = function createWebDashboard({
     fs = require('fs'),
     pageFile = path.join(__dirname, 'web-dashboard.html'),
     readTheme = () => ({}),
+    // privacy mode (libs/privacy.js): names are swapped out before any route sends them
+    privacy = { on: () => false, set: () => false, clients: (v) => v, history: (v) => v, choices: (v) => v },
     // this PC's own Tailscale name while it is on a tailnet (Tailscale Serve forwards a phone's request here)
     tailnetHost = () => null,
     // Plugin Queue: saved recipes and history, and the launcher's start functions; getters, since both appear later
@@ -175,7 +177,7 @@ module.exports = function createWebDashboard({
         if (url.pathname === '/api/clients') {
             if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
             // stats cost every client work: only while the page's "Show stats" is on, like the launcher
-            return send(res, 200, await clientManager.list({ stats: url.searchParams.get('stats') === '1' }));
+            return send(res, 200, privacy.clients(await clientManager.list({ stats: url.searchParams.get('stats') === '1' })));
         }
         if (url.pathname === '/api/phone') {
             if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
@@ -184,6 +186,12 @@ module.exports = function createWebDashboard({
             const link = phoneUrl();
             if (!link) return send(res, 404, { error: 'Phone access is not set up. Use Phone access in the launcher menu.' });
             return send(res, 200, { url: link, qr: await require('qrcode').toDataURL(link, { margin: 2, width: 320, errorCorrectionLevel: 'M' }) });
+        }
+        if (url.pathname === '/api/privacy') {
+            if (req.method === 'GET') return send(res, 200, { on: privacy.on() });
+            const body = await writeBody(req, res);
+            if (body === BAD_BODY) return undefined;
+            return send(res, 200, { on: privacy.set(body.on === true) });
         }
         if (url.pathname === '/api/theme') {
             if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
@@ -267,13 +275,13 @@ module.exports = function createWebDashboard({
         if (url.pathname === '/api/history') {
             if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
             if (!store) return unavailable(res);
-            return send(res, 200, { history: store.listHistory() });
+            return send(res, 200, { history: privacy.history(store.listHistory()) });
         }
         if (url.pathname === '/api/launchchoices') {
             if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
             const starter = launcher();
             if (!starter) return unavailable(res);
-            return send(res, 200, starter.launchChoices());
+            return send(res, 200, privacy.choices(starter.launchChoices()));
         }
         const body = await writeBody(req, res);
         if (body === BAD_BODY) return undefined;

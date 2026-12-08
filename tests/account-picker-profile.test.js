@@ -34,7 +34,7 @@ describe('the account picker shows each account\'s profile', () => {
         expect(accountProfileHint({ profile: 'Default' })).toBe('');
         expect(accountProfileHint({})).toBe('');
         expect(accountProfileHint({ profile: 42 })).toBe('');
-        expect(accountProfileHint({ displayName: 'Eliholt', profile: 'eliholt' })).toBe('');
+        expect(accountProfileHint({ displayName: 'Zezima', profile: 'zezima' })).toBe('');
         expect(accountProfileHint({ displayName: 'Brassbot', profile: 'Mainbot#' })).toBe('Mainbot#');
     });
 

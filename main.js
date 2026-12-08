@@ -123,7 +123,7 @@ async function loadLibraries() {
             const trayItems = (running) => [
                 { label: 'Sessions', click: openClients },
                 ...running.map((client) => ({
-                    label: `Show ${client.name}`,
+                    label: `Show ${privacy.on() ? `Account ${client.id}` : client.name}`,
                     click: () => deps.clientManager.control(client.id, 'show')
                 }))
             ];
@@ -148,8 +148,12 @@ async function loadLibraries() {
                 historyFile: path.join(app.getPath('userData'), 'queue-history.json')
             });
             deps.queueStore = queueStore;
+            const privacy = require(path.join(__dirname, 'libs', 'privacy.js'))({ file: path.join(app.getPath('userData'), 'privacy.json'), log });
+            ipcMain.handle('privacy:get', () => privacy.on());
+            ipcMain.handle('privacy:set', (_event, on) => privacy.set(on === true));
             deps.clientManager = createClientManager({
                 ipcMain,
+                present: (list) => privacy.clients(list),
                 log,
                 store: clientStore,
                 onOpenRequest: openClients,
@@ -169,6 +173,7 @@ async function loadLibraries() {
                     log,
                     keyFile: path.join(app.getPath('userData'), 'web-dashboard.json'),
                     readTheme: () => require(path.join(__dirname, 'libs', 'theme-settings.js')).read(),
+                    privacy,
                     tailnetHost: () => tailscale.host(),
                     queueStore: () => deps.queueStore,
                     launcher: () => deps.launcher || null
