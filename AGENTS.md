@@ -6,6 +6,8 @@ The Electron main process lives in `main.js`, with `preload.js` and `renderer.js
 ## Build, Test, and Development Commands
 Use `npm install` to sync dependencies. During feature work, `npm run dev` launches Electron with debug tooling, and `npm start` uses the Forge pipeline for a production-like run. Validate changes with `npm test`; `npm run test:watch` is best for iterative work, and `npm run test:coverage` publishes Jest coverage into `coverage/`. Ship-ready artifacts are generated with `npm run release`, or platform-specific builds via `npm run linux` / `npm run mac`.
 
+To drive the launcher page with the Chrome DevTools Protocol, start it with `npm run dev:cdp` and read the port with `node scripts/cdp-port.js`. Do not pin a fixed `--remote-debugging-port`: on Windows, clients spawned by the launcher inherit its DevTools listening socket, so a fixed port stays taken after the launcher restarts until those clients exit. Port 0 lets Chromium pick a free port each run.
+
 ## Coding Style & Naming Conventions
 JavaScript files use 4-space indentation, trailing semicolons, and single quotes, matching existing code. Prefer `const`/`let` over `var`, async/await over raw Promises, and keep Electron IPC handlers isolated in `libs/`. Renderer assets follow kebab-case (`css/app-shell.css`), while shared modules and tests use camelCase (`libs/memoryUtils.js`, `tests/memory-utils.test.js`). No automated linter ships here, so run Prettier locally or format on save to stay consistent.
 

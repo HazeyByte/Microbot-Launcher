@@ -2,6 +2,7 @@ const {
     DEFAULT_PROFILE,
     STABLE_VERSION_PATTERN,
     buildStartOptions,
+    hwidSpoofFor,
     profileNames,
     ramChoicesFor
 } = require('./start-options.js');
@@ -37,6 +38,8 @@ module.exports = function setupProfileLauncher(deps) {
         listProfiles,
         listVersions
     } = deps;
+    // every downloaded jar, custom builds included: Restart and crash relaunch must start the exact one that ran
+    const listAllVersions = deps.listAllVersions || listVersions;
 
     const deadlineMs = deps.deadlineMs || LAUNCH_DEADLINE_MS;
     const launchQueue = deps.launchQueue || require('./launch-queue.js')();
@@ -295,7 +298,7 @@ module.exports = function setupProfileLauncher(deps) {
             version: resolved.version,
             proxy: { proxyIp },
             ramPreference: typeof properties.client_ram === 'string' ? properties.client_ram : '',
-            hwidSpoof: properties.hwid_spoof === 'true'
+            hwidSpoof: hwidSpoofFor(target.account, properties)
         });
     };
 
@@ -355,5 +358,57 @@ module.exports = function setupProfileLauncher(deps) {
         return Promise.race([start(attempt), deadline]).finally(() => clearTimeout(timer));
     };
 
-    return { launchProfile, launchAccount, launchOptions, listProxies, startOptions };
+    const signInAgain = () =>
+        problem('unknown-client', 'Unknown Account', 'That Jagex account is no longer logged in to the launcher on this PC. Sign in again in the launcher.');
+
+    /**
+     * Starts exactly this account, jar, RAM, proxy and spoof setting (Restart, crash relaunch, the web page).
+     * {@code ref} holds references only; the account is looked up fresh so its current login is used.
+     */
+    const launchExact = (ref, { stillWanted = () => true, extraEnv } = {}) => {
+        const r = ref && typeof ref === 'object' && !Array.isArray(ref) ? ref : {};
+        if (typeof r.accountId !== 'string' || !r.accountId) return Promise.resolve(signInAgain());
+        const found = findAccountById(r.accountId);
+        if (found.problem) return Promise.resolve(signInAgain());
+        const account = found.account;
+        const profile = profileName(account.profile);
+        if (profile.length > MAX_PROFILE_LENGTH || /[\u0000-\u001f]/.test(profile)) {
+            return Promise.resolve(problem('invalid-profile', 'Invalid Profile', 'That profile name is not valid.'));
+        }
+        if (typeof r.version !== 'string' || !isSafeClientVersion(r.version) || !listOf('client versions', listAllVersions).includes(r.version)) {
+            return Promise.resolve(refuse('That client version is not one the launcher can start.'));
+        }
+        const properties = readProperties();
+        let proxyIp = '';
+        if (r.proxyId) {
+            const chosen = typeof r.proxyId === 'string' ? choosableProxies(properties).find((proxy) => proxy.id === r.proxyId) : undefined;
+            if (!chosen) return Promise.resolve(problem('unknown-proxy', 'Unknown Proxy', 'That proxy is no longer saved in the launcher.'));
+            proxyIp = chosen.address;
+        }
+        const settings = {
+            version: r.version,
+            proxy: { proxyIp },
+            ramPreference: typeof r.ramPreference === 'string' ? r.ramPreference : (typeof properties.client_ram === 'string' ? properties.client_ram : ''),
+            hwidSpoof: typeof r.hwidSpoof === 'boolean' ? r.hwidSpoof : hwidSpoofFor(account, properties)
+        };
+        if (extraEnv) settings.extraEnv = extraEnv;
+        if (waiting >= MAX_WAITING) return Promise.resolve(tooManyLaunches());
+        return enqueue(profile, (attempt) => {
+            if (!stillWanted()) return problem('disabled', 'Start Cancelled', 'The start was cancelled.');
+            if (attempt.expired) return problem('timed-out', 'Took Too Long', 'Starting the client took too long. Check the launcher.');
+            return startClient(profile, account, settings);
+        });
+    };
+
+    /** What the web page may offer for Launch: accounts by id and name, and every downloaded jar. No secrets. */
+    const launchChoices = () => ({
+        accounts: readAccounts().map((account) => ({
+            accountId: account.accountId,
+            name: typeof account.displayName === 'string' && account.displayName ? account.displayName : 'Jagex account',
+            profile: profileName(account.profile)
+        })),
+        versions: listOf('client versions', listAllVersions).filter((version) => isSafeClientVersion(version))
+    });
+
+    return { launchProfile, launchAccount, launchOptions, listProxies, startOptions, launchExact, launchChoices };
 };

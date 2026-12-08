@@ -165,6 +165,21 @@ module.exports = async function (deps) {
             return { error: error.message };
         }
     });
+
+    ipcMain.handle('set-hwid-spoof-jagex', async (event, accountID, enabled) => {
+        if (typeof enabled !== 'boolean') return { error: 'Hardware ID spoofing must be on or off.' };
+        try {
+            const accounts = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+            const account = Array.isArray(accounts) ? accounts.find((acc) => acc.accountId === accountID) : null;
+            if (!account) return { error: 'Account not found' };
+            account.hwidSpoof = enabled;
+            fs.writeFileSync(filePath, JSON.stringify(accounts, null, 2));
+            return { success: true };
+        } catch (error) {
+            log.error(error.message);
+            return { error: error.message };
+        }
+    });
 };
 
 module.exports.orderAccounts = orderAccounts;

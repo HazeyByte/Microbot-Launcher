@@ -42,10 +42,11 @@ function setup({ accounts = [JAGEX_MAIN, JAGEX_ALT], properties = {}, jars = ['2
         proxyChoices: setupProxyChoices({ fs, path, microbotDir }),
         listProfiles: jest.fn(() => profiles),
         listVersions: () => listClientJars(fs, microbotDir).map((entry) => entry.version),
+        listAllVersions: () => listClientJars(fs, microbotDir).map((entry) => entry.version),
         deadlineMs
     };
-    const { launchProfile, launchAccount, launchOptions, listProxies, startOptions } = setupProfileLauncher(deps);
-    return { deps, events, launchProfile, launchAccount, launchOptions, listProxies, startOptions };
+    const { launchProfile, launchAccount, launchOptions, listProxies, startOptions, launchExact, launchChoices } = setupProfileLauncher(deps);
+    return { deps, events, launchProfile, launchAccount, launchOptions, listProxies, startOptions, launchExact, launchChoices };
 }
 
 describe('launching a profile without the launcher window', () => {
@@ -171,6 +172,15 @@ describe('launching a profile without the launcher window', () => {
         const { deps, launchProfile } = setup({ properties: { hwid_spoof: 'true' } });
         await launchProfile('main');
         expect(deps.launch.mock.calls[0][0].hwidSpoof).toBe(true);
+    });
+
+    test("an account's own hardware ID choice beats the saved default", async () => {
+        const { deps, launchProfile } = setup({
+            accounts: [{ ...JAGEX_MAIN, hwidSpoof: false }, JAGEX_ALT],
+            properties: { hwid_spoof: 'true' }
+        });
+        await launchProfile('main');
+        expect(deps.launch.mock.calls[0][0].hwidSpoof).toBe(false);
     });
 
     test('a profile no Jagex account uses is refused', async () => {
@@ -543,5 +553,56 @@ describe('starting with options chosen on the dashboard', () => {
     test('gives up on a start that never finishes', async () => {
         const { launchOptions, choose } = await prepare({ deadlineMs: 50, launchOutcome: () => new Promise(() => {}) });
         await expect(launchOptions(choose())).resolves.toMatchObject({ problem: { kind: 'timed-out' } });
+    });
+});
+
+describe('launching an exact client (Restart, crash relaunch, the web page)', () => {
+    const RESUME = { MICROBOT_QUEUE_RESUME: '0b5f2a8e-1111-4222-8333-944455556666' };
+
+    test('starts the exact jar, account, RAM and spoof setting, passing the extra env through', async () => {
+        const { deps, launchExact } = setup({ jars: ['2.6.43', '2.6.68-combined31'] });
+        await expect(launchExact({ accountId: '111', version: '2.6.68-combined31', ramPreference: '4g', hwidSpoof: true }, { extraEnv: RESUME }))
+            .resolves.toEqual({ started: true });
+        expect(deps.launch).toHaveBeenCalledWith({
+            version: '2.6.68-combined31',
+            proxy: { proxyIp: '' },
+            ramPreference: '4g',
+            hwidSpoof: true,
+            extraEnv: RESUME,
+            account: JAGEX_MAIN
+        });
+    });
+
+    test('refuses a version that is not downloaded or not safe', async () => {
+        const { deps, launchExact } = setup();
+        const missing = await launchExact({ accountId: '111', version: '2.6.68-combined99' });
+        expect(missing.problem).toBeTruthy();
+        const unsafe = await launchExact({ accountId: '111', version: '../evil' });
+        expect(unsafe.problem).toBeTruthy();
+        expect(deps.launch).not.toHaveBeenCalled();
+    });
+
+    test('an account no longer in the launcher stops with "sign in again"', async () => {
+        const { deps, launchExact } = setup();
+        const result = await launchExact({ accountId: '999', version: '2.6.43' });
+        expect(result.problem.message).toMatch(/[Ss]ign in again in the launcher/);
+        expect(deps.launch).not.toHaveBeenCalled();
+    });
+
+    test('an unknown proxy id is refused', async () => {
+        const { launchExact } = setup();
+        const result = await launchExact({ accountId: '111', version: '2.6.43', proxyId: 'nope' });
+        expect(result.problem).toBeTruthy();
+    });
+
+    test('launch choices list accounts and every downloaded jar, never secrets', () => {
+        const { launchChoices } = setup({ jars: ['2.6.43', '2.6.68-combined31'] });
+        const choices = launchChoices();
+        expect(choices.accounts).toEqual([
+            { accountId: '111', name: 'Zezima', profile: 'main' },
+            { accountId: '222', name: 'Lynx', profile: 'alt' }
+        ]);
+        expect(choices.versions).toEqual(expect.arrayContaining(['2.6.43', '2.6.68-combined31']));
+        expect(JSON.stringify(choices)).not.toMatch(/s-1|hunter2|sessionId/);
     });
 });

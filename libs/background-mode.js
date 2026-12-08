@@ -35,19 +35,31 @@ module.exports = function setupBackgroundMode(deps) {
         app.quit();
     };
 
+    // entries between "Open" and "Quit": the Clients view and one "Show" per running client
+    let trayItems = [];
+    const applyTrayMenu = () => {
+        if (!tray) return;
+        tray.setContextMenu(
+            Menu.buildFromTemplate([
+                { label: 'Open Microbot Launcher', click: showWindow },
+                ...trayItems,
+                { type: 'separator' },
+                { label: 'Quit', click: quit }
+            ])
+        );
+    };
+    const setTrayItems = (items) => {
+        trayItems = Array.isArray(items) ? items : [];
+        applyTrayMenu();
+    };
+
     const createTray = () => {
         if (tray) return;
         try {
             const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
             tray = new Tray(icon);
             tray.setToolTip(TRAY_TOOLTIP);
-            tray.setContextMenu(
-                Menu.buildFromTemplate([
-                    { label: 'Open Microbot Launcher', click: showWindow },
-                    { type: 'separator' },
-                    { label: 'Quit', click: quit }
-                ])
-            );
+            applyTrayMenu();
             tray.on('click', showWindow);
         } catch (error) {
             tray = null;
@@ -147,6 +159,7 @@ module.exports = function setupBackgroundMode(deps) {
         attachWindow,
         close,
         showWindow,
+        setTrayItems,
         allowQuit: () => {
             quitting = true;
             return () => {
