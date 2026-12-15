@@ -582,7 +582,8 @@
             </section>
 
             <p id="profiles-preview-note" class="profiles-note">
-                Preview: changes on this screen are not saved yet.
+                A new profile is set up the first time you start a client with it. To rename or delete a profile
+                you have already played on, use the Profiles panel in the client.
             </p>
 
             <div class="profiles-search">
@@ -760,6 +761,8 @@
                                 <select id="runelite-loader-character-select" class="loader-card-select"></select>
                                 <button id="runelite-loader-add-account" class="loader-card-link" type="button">Add Jagex account</button>
                             </div>
+                            <button id="runelite-loader-remove-accounts" class="loader-card-link" type="button" hidden
+                                title="Remove every character from this launcher and their saved logins. Your Jagex accounts and game progress aren't affected.">Remove all accounts</button>
                             <span id="runelite-loader-add-note" class="loader-card-note-plain"></span>
                             <span id="runelite-loader-character-warning" class="loader-card-warning"></span>
                             <span id="runelite-loader-character-message" class="loader-card-character-message"></span>
@@ -871,7 +874,7 @@
                             <option value="default">Default</option>
                         </select>
                         <button id="manage-profiles" class="refresh-accounts-btn" type="button"
-                            title="Create, rename, duplicate and back up your profiles" aria-label="Manage profiles">
+                            title="Create and pick profiles" aria-label="Manage profiles">
                             <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none"
                                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M12 3l9 5-9 5-9-5 9-5z"></path>
@@ -957,6 +960,8 @@
     <script src="libs/theme-editor.js"></script>
     <script src="libs/theme-import.js"></script>
     <script src="halloween.js"></script>
+    <script src="libs/christmas-snow.js"></script>
+    <script src="libs/christmas.js"></script>
 
 
 </body>
