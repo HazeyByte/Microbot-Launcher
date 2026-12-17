@@ -112,10 +112,15 @@ function buildStartOptions({
             channel,
             version: channel === 'stable' ? stableVersion(properties.version_pref) : null,
             ram: sanitizeRam(properties.client_ram),
-            hwidSpoof: properties.hwid_spoof === 'true',
+            hwidSpoof: hwidSpoofFor(account, properties),
             proxyId: proxyIdOf(playProxyAddress(account, properties))
         }
     };
+}
+
+// an account's own on/off wins; accounts that never chose follow the saved default, so nobody's ID changes on upgrade
+function hwidSpoofFor(account, properties) {
+    return typeof account?.hwidSpoof === 'boolean' ? account.hwidSpoof : properties?.hwid_spoof === 'true';
 }
 
 module.exports = {
@@ -123,6 +128,7 @@ module.exports = {
     RAM_CHOICES,
     STABLE_VERSION_PATTERN,
     buildStartOptions,
+    hwidSpoofFor,
     profileNames,
     profileName,
     ramChoicesFor,
